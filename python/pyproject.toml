@@ -1,0 +1,13 @@
+[project]
+name = "titan"
+version = "0.1.0"
+description = "PROJECT TITAN - Python research, AI review and monitoring layer"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
