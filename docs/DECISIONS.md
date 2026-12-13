@@ -1,0 +1,48 @@
+# TITAN decision log
+
+Decisions are changed only by Omar, and every change is recorded here with a date. Claude must not
+silently change risk limits, acceptance thresholds or architecture decisions.
+
+## 2026-12-13 — Phase 0 approval (Omar)
+
+Omar approved the architecture (`docs/ARCHITECTURE.md`) and the phased development process
+(`docs/PHASE0_AUDIT.md`), with these decisions:
+
+### Risk
+| Item | Decision | Config key |
+|---|---|---|
+| Initial risk per trade | 0.10%–0.25% of equity | `risk_per_trade_min_pct`, `risk_per_trade_max_pct` |
+| Maximum risk per trade | 0.50%, only for a strategy that has passed validation | `risk_per_trade_validated_max_pct` |
+| Combined open risk | 0.50% initially | `max_open_risk_pct` |
+| Absolute combined ceiling | 1.00%; raising toward it needs Omar's explicit approval | `max_open_risk_ceiling_pct` |
+| Max open positions | 2, same direction only (initially) | `max_open_positions`, `allow_opposite_positions` |
+| Basis | Actual account equity and broker specs read from the terminal | — |
+| Drawdown lockouts | Configurable, stricter than FTMO, not bypassable by AI. Current values: daily restrict 2% / stop 3% (FTMO 5%), total restrict 5% / stop 7% (FTMO 10%) | `daily_loss_*`, `total_loss_*` |
+
+### Weekend
+- Holding is allowed only where the account type and current FTMO rules allow it (Swing: allowed, re-verify before deployment).
+- Configurable per strategy (`weekend_holding = STRATEGY_OPT_IN`). A strategy must declare it supports holding.
+- Gap risk is counted in the guardian's worst-case loss. Until the gap allowance has been measured from data, `weekend_gap_allowance_points = null` and **no position is held over the weekend**.
+- Spread, swap and reopening volatility: no new entries in the last `weekend_no_new_entries_minutes_before_close` minutes before the close or the first `weekend_reopen_no_entries_minutes` after reopening. Triple-swap and weekend swap costs are included in the worst-case cost.
+- No trade is ever opened to exploit the market close.
+
+### Deployment
+- Development and initial testing on Omar's PC. Design supports moving to a Windows VPS later (paths and secrets from config/environment, no machine-specific hard-coding). A VPS is not required for development.
+- Secure configuration (secrets never in the repo) and reliable recovery after restarts (persistent state + reconciliation before new orders).
+
+### FTMO server and account
+- The EA detects server, login, company and margin mode automatically. No server name is hard-coded.
+- Trading stays disabled until Omar confirms the detected server and login during account setup (`account.expected_server`, `account.expected_login`).
+
+### NasdaqDay
+- TITAN is fully independent: it does not modify, merge with or depend on NasdaqDay. Its location is not needed.
+
+### Process
+- Live trading disabled (`live_trading_enabled = false`). Each phase: run its tests, report results, then wait for approval.
+- Pre-registered strategy acceptance thresholds in `docs/PHASE0_AUDIT.md` §8 are approved as part of the process and are frozen.
+
+### Backtesting must validate the real MQL5 code (new requirement)
+- Strategy approval evidence comes **only** from running the compiled TITAN EA (same `.ex5` as for demo) in the MT5 Strategy Tester on real ticks, so the actual MQL5 strategy, risk and execution code is what gets tested.
+- Python orchestrates tester runs, validates data, and computes walk-forward, Monte Carlo, stress and FTMO-simulation results from the EA's own trade and decision logs.
+- Python reference models are for research only; their results never count toward approval.
+- Execution behaviour (SL verification, retcode handling, partial fills, duplicates after restart) is tested in the tester and on demo, not simulated in Python.

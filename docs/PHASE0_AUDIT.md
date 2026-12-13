@@ -1,7 +1,6 @@
 # PROJECT TITAN — Phase 0: Repository Audit and Implementation Plan
 
-Date: 2026-12-13. Author: Claude (Claude Code). Status: **awaiting Omar's approval. No phase
-after Phase 0 will start until it is approved.**
+Date: 2026-12-13. Author: Claude (Claude Code). Status: **approved by Omar on 2026-12-13** with the decisions in `docs/DECISIONS.md` (they override §5 and §10 where different).
 
 Inputs merged: (1) Master Build Specification + engineering personality, (2) Master Development &
 Backtesting Directive. Where they differ, directive 2 wins (it is newer). Both ChatGPT links

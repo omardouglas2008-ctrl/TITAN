@@ -10,13 +10,20 @@
   "ftmo": {
     "initial_capital": 100000.0,
     "currency": "USD",
-    "profit_target_pct": {"challenge": 10.0, "verification": 5.0},
+    "profit_target_pct": {
+      "challenge": 10.0,
+      "verification": 5.0
+    },
     "max_daily_loss_pct_of_initial": 5.0,
     "daily_reset_timezone": "Europe/Prague",
     "daily_reset_basis": "balance_at_midnight",
     "max_loss_pct_of_initial": 10.0,
     "max_loss_type": "static",
-    "equity_includes": ["floating_pl", "swaps", "commissions"],
+    "equity_includes": [
+      "floating_pl",
+      "swaps",
+      "commissions"
+    ],
     "min_trading_days": 4,
     "news_restriction": false,
     "weekend_holding_allowed": true,
@@ -27,16 +34,33 @@
     "daily_loss_restrict_pct": 2.0,
     "total_loss_stop_pct": 7.0,
     "total_loss_restrict_pct": 5.0,
-    "risk_per_trade_min_pct": 0.10,
-    "risk_per_trade_max_pct": 0.50,
-    "max_open_risk_pct": 1.0,
+    "risk_per_trade_min_pct": 0.1,
+    "risk_per_trade_max_pct": 0.25,
+    "risk_per_trade_validated_max_pct": 0.5,
+    "max_open_risk_pct": 0.5,
+    "max_open_risk_ceiling_pct": 1.0,
     "max_open_positions": 2,
     "allow_opposite_positions": false,
+    "weekend_holding": "STRATEGY_OPT_IN",
+    "weekend_gap_allowance_points": null,
     "max_trades_per_day": 3,
     "min_minutes_between_entries": 30,
     "max_spread_points": 50,
     "worst_case_slippage_points": 30,
     "ai_outage_policy": "FAIL_CLOSED",
-    "proposal_ttl_seconds": 90
-  }
+    "proposal_ttl_seconds": 90,
+    "weekend_no_new_entries_minutes_before_close": 120,
+    "weekend_reopen_no_entries_minutes": 60
+  },
+  "approved": {
+    "by": "Omar",
+    "on": "2026-12-13",
+    "record": "docs/DECISIONS.md"
+  },
+  "account": {
+    "expected_server": null,
+    "expected_login": null,
+    "note": "Detected automatically by the EA. Trading stays disabled until Omar confirms the detected server/login and they are written here."
+  },
+  "live_trading_enabled": false
 }
