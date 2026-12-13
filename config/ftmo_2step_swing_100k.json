@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "profile": "FTMO_2STEP_SWING_100K",
+  "verified_on": "2026-12-13",
+  "sources": [
+    "https://ftmo.com/en/trading-objectives/",
+    "https://ftmo.com/en/faq/ftmo-account/",
+    "https://ftmo.com/en/faq/ftmo-swing-account-type/"
+  ],
+  "ftmo": {
+    "initial_capital": 100000.0,
+    "currency": "USD",
+    "profit_target_pct": {"challenge": 10.0, "verification": 5.0},
+    "max_daily_loss_pct_of_initial": 5.0,
+    "daily_reset_timezone": "Europe/Prague",
+    "daily_reset_basis": "balance_at_midnight",
+    "max_loss_pct_of_initial": 10.0,
+    "max_loss_type": "static",
+    "equity_includes": ["floating_pl", "swaps", "commissions"],
+    "min_trading_days": 4,
+    "news_restriction": false,
+    "weekend_holding_allowed": true,
+    "nominal_leverage": "1:30 (Swing; per-asset leverage for XAUUSD unverified)"
+  },
+  "internal": {
+    "daily_loss_stop_pct": 3.0,
+    "daily_loss_restrict_pct": 2.0,
+    "total_loss_stop_pct": 7.0,
+    "total_loss_restrict_pct": 5.0,
+    "risk_per_trade_min_pct": 0.10,
+    "risk_per_trade_max_pct": 0.50,
+    "max_open_risk_pct": 1.0,
+    "max_open_positions": 2,
+    "allow_opposite_positions": false,
+    "max_trades_per_day": 3,
+    "min_minutes_between_entries": 30,
+    "max_spread_points": 50,
+    "worst_case_slippage_points": 30,
+    "ai_outage_policy": "FAIL_CLOSED",
+    "proposal_ttl_seconds": 90
+  }
+}
