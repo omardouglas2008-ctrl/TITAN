@@ -1,0 +1,116 @@
+"""SQLite storage for TITAN (WAL mode, versioned migrations, online backups).
+
+Tables cover the Phase 1 needs (events, account/symbol snapshots, health) and
+reserve the core research tables so later phases add columns via migrations
+instead of ad-hoc schema changes.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+MIGRATIONS: list[str] = [
+    # v1 — foundation
+    """
+    CREATE TABLE events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_utc TEXT NOT NULL,
+        source TEXT NOT NULL,          -- 'ea' | 'python'
+        level TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        message TEXT NOT NULL,
+        data_json TEXT
+    );
+    CREATE INDEX ix_events_ts ON events(ts_utc);
+    CREATE TABLE account_snapshots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_utc TEXT NOT NULL,
+        login INTEGER NOT NULL,
+        server TEXT NOT NULL,
+        company TEXT NOT NULL,
+        currency TEXT NOT NULL,
+        margin_mode TEXT NOT NULL,
+        leverage INTEGER NOT NULL,
+        balance REAL NOT NULL,
+        equity REAL NOT NULL
+    );
+    CREATE TABLE symbol_specs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_utc TEXT NOT NULL,
+        server TEXT NOT NULL,
+        symbol TEXT NOT NULL,
+        spec_json TEXT NOT NULL
+    );
+    CREATE TABLE health_checks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_utc TEXT NOT NULL,
+        state TEXT NOT NULL,
+        execution_mode TEXT NOT NULL,
+        reasons_json TEXT NOT NULL,
+        checks_json TEXT NOT NULL
+    );
+    CREATE TABLE config_versions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_utc TEXT NOT NULL,
+        sha256 TEXT NOT NULL UNIQUE,
+        content_json TEXT NOT NULL,
+        approved_by TEXT
+    );
+    """,
+]
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def connect(path: str | Path) -> sqlite3.Connection:
+    """Open the database, enable WAL + foreign keys, and apply pending migrations."""
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    migrate(conn)
+    return conn
+
+
+def schema_version(conn: sqlite3.Connection) -> int:
+    return conn.execute("PRAGMA user_version").fetchone()[0]
+
+
+def migrate(conn: sqlite3.Connection) -> int:
+    current = schema_version(conn)
+    for version, sql in enumerate(MIGRATIONS[current:], start=current + 1):
+        with conn:  # one transaction per migration
+            conn.executescript(sql)
+            conn.execute(f"PRAGMA user_version = {version}")
+    return schema_version(conn)
+
+
+def log_event(conn: sqlite3.Connection, source: str, level: str, kind: str, message: str,
+              data: dict | None = None) -> int:
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO events(ts_utc, source, level, kind, message, data_json) VALUES (?,?,?,?,?,?)",
+            (_now(), source, level, kind, message, json.dumps(data) if data is not None else None),
+        )
+    return int(cur.lastrowid)
+
+
+def backup(conn: sqlite3.Connection, backup_dir: str | Path, keep: int = 14) -> Path:
+    """Consistent online backup via SQLite's backup API; keeps the newest `keep` files."""
+    d = Path(backup_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    target = d / f"titan-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%f}.db"
+    dst = sqlite3.connect(str(target))
+    try:
+        conn.backup(dst)
+    finally:
+        dst.close()
+    for old in sorted(d.glob("titan-*.db"))[:-keep]:
+        old.unlink()
+    return target
