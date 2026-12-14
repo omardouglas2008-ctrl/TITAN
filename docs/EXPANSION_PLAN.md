@@ -106,9 +106,16 @@ Any single rule triggers suspension. Thresholds are frozen once approved and can
 Omar, recorded in DECISIONS.md.
 
 **Acceptance tests**
-- A3.1 Synthetic trade sequences that breach and don't breach each of S1–S6 (boundary values included).
+- A3.1 One test per condition, each with a breaching sequence, a non-breaching sequence and the exact boundary value:
+  - A3.S1 drawdown in R vs MC 95th percentile (scaled to trade count);
+  - A3.S2 consecutive losses vs MC 99th percentile;
+  - A3.S3 30-trade mean R < 0 with Welch p < 0.10 (and mean < 0 but p ≥ 0.10 → no suspension);
+  - A3.S4 3.0 R loss before 20 trades, and 8.0 R total loss at any time;
+  - A3.S5 average slippage over last 20 trades > 2× cost model;
+  - A3.S6 R4 drift status RED (AMBER → no suspension);
+  - A3.S0 fewer than 20 trades → only S4 evaluated.
 - A3.2 Suspension survives EA and terminal restart; signals of a suspended strategy are rejected and logged.
-- A3.3 Reactivation attempt from Python, or without Omar's approval record, or without a passed retest → refused.
+- A3.3 Python may suspend; any reactivation attempt from Python, or without Omar's approval record, or without a passed retest → refused. Reactivation with both → accepted and logged.
 - A3.4 With `active: false`, rules are evaluated and logged ("would suspend") but don't suspend.
 
 ## R4 — Performance drift detection
@@ -208,7 +215,7 @@ outputs committed to `docs/test-runs/`.
 
 | Mode | Effect |
 |---|---|
-| `KILL` (manual kill switch) | Block all new entries, cancel TITAN-owned pending orders, **close all TITAN-owned positions** |
+| `KILL` (**default** emergency mode) | Block all new entries, cancel TITAN-owned pending orders, **close all TITAN-owned positions** |
 | `ENTRY_BLOCK` (emergency entry block) | Block new entries only; existing TITAN positions keep their normal management |
 
 - Triggers: EA input, terminal global variable `TITAN.KILL` / `TITAN.ENTRY_BLOCK`, or a request
@@ -219,8 +226,13 @@ outputs committed to `docs/test-runs/`.
   (per strategy).
 - Persistence: global variables **and** state file, so the kill and lockouts survive EA, terminal
   and PC restarts. If either says "killed", TITAN treats itself as killed.
-- `KILL` close failures: retried with backoff; alert per failure; the kill state stays on until every
-  TITAN-owned position is confirmed closed.
+- `KILL` close failures or MT5 disconnected: persistent lockout stays on, alert sent, safe retries
+  with backoff (only when connected and the symbol is tradable); the kill state stays on until every
+  TITAN-owned position is confirmed closed from the broker's records.
+- **Unresolved-position report**: while anything is unresolved, the EA writes and alerts an accurate
+  list from broker data (not from intent): ticket, strategy, direction, volume, open price, current
+  SL/TP, floating P/L, attempts, last retcode/error, last attempt time. Positions are reported
+  "closed" only when the broker's deal history confirms it.
 - Reset: manual only, with a logged reason. Temporary execution lockouts expire as defined in R5.
 - Only positively identified TITAN-owned positions/orders are closed or cancelled.
 
@@ -230,6 +242,9 @@ outputs committed to `docs/test-runs/`.
 - A9.3 Kill/lockout persists across EA reload, terminal restart, and with one of the two persistence stores deleted.
 - A9.4 Close fails (simulated rejection / disconnect) → retry, alert, kill stays active; succeeds after reconnect.
 - A9.5 Reset only through the manual path, with reason logged.
+- A9.6 Disconnect during `KILL` → lockout persists, alert sent, no close attempts while disconnected, retries after reconnect.
+- A9.7 Partial failure (2 of 3 closes succeed) → unresolved report lists exactly the remaining position with broker-sourced values; it is reported closed only after deal-history confirmation.
+- A9.8 `KILL` is the default mode when the kill switch is triggered without a mode.
 
 ## Notifications (R1, R3, R5, R6, R9)
 
@@ -273,7 +288,8 @@ flagged as critical; report generation works when the EA is offline.
 ```
 Phase 1 foundation (health, bridge, DB, logging)  ── done, awaiting compile on Omar's PC
    │
-   ├─► R9 kill switch + lockout state  ─┐
+   ├─► Alerts (push + email, de-dup) ──┐
+   ├─► R9 kill switch + lockout state  ─┤
    ├─► R5 pre-trade protections         ├─► Phase 2 Risk Guardian
    ├─► R8 tester harness (first tests)  ─┘        │
    │                                              ├─► R1 Sentinel (reuses guardian limit library, R9)
@@ -303,7 +319,7 @@ Phase 1 foundation (health, bridge, DB, logging)  ── done, awaiting compile 
 | Phase | Original scope | + requirements |
 |---|---|---|
 | 1 | Foundation | (done) |
-| 2 | Risk Guardian | **R9** kill switch & lockouts, **R5** pre-trade checks, **R8** tester harness + first tester tests, persistent state groundwork for R6 |
+| 2 | Risk Guardian | **Alerts** (push + email, de-duplication; used by R1, R3, R5, R6, R9), **R9** kill switch & lockouts, **R5** pre-trade checks, **R8** tester harness + first tester tests, persistent state groundwork for R6 |
 | 2b | — | **R1** Risk Sentinel EA + Python sentinel |
 | 3 | Market intelligence | **R2** calendar restrictions + calendar export for tester |
 | 4 | Strategy modules | tester tests per strategy (R8) |

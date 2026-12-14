@@ -20,6 +20,7 @@ def test_shipped_safety_config_valid_and_suspension_inactive():
     (("ownership", "require_journal_record"), False),
     (("kill_switch", "persistent"), False),
     (("kill_switch", "manual_modes"), ["KILL"]),
+    (("kill_switch", "default_mode"), "ENTRY_BLOCK"),
     (("calendar", "fallback"), "TIME_WINDOWS"),
     (("calendar", "close_positions_for_news"), True),
     (("calendar", "high_impact_pre_min"), 15),

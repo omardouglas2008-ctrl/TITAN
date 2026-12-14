@@ -164,6 +164,7 @@ def _validate_safety(safety: object) -> None:
     _require(own.get("touch_unverified") is False, "unverified positions must never be touched")
     _require(set(kill.get("manual_modes", [])) == {"KILL", "ENTRY_BLOCK"}, "kill modes must be KILL and ENTRY_BLOCK")
     _require(kill.get("persistent") is True, "kill switch must be persistent")
+    _require(kill.get("default_mode") == "KILL", "default emergency mode must be KILL")
     _require(cal.get("fallback") == "FAIL_CLOSED", "calendar fallback must be FAIL_CLOSED")
     _require(cal.get("close_positions_for_news") is False, "positions are not closed for news")
     _require(cal.get("high_impact_pre_min", 0) >= 30 and cal.get("high_impact_post_min", 0) >= 30,

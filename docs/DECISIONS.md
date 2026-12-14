@@ -187,3 +187,13 @@ ticket/position id is recorded in TITAN's persisted state or decision journal.
 8. Previously approved requirements are unchanged: controlled learning, four agents, seven
    strategies, independent Risk Guardian, R1–R10. Live trading stays disabled until all validation and
    human approval stages are complete.
+
+### 2026-12-14 (07:51 UTC) — Omar restated and confirmed the five R1–R10 decisions
+Confirmed as recorded above, with these clarifications:
+- `KILL` (stop entries, cancel TITAN-owned pending orders, close TITAN-owned positions) is the **default**
+  emergency mode; `ENTRY_BLOCK` is the second mode.
+- If MT5 is disconnected or a position can't be closed: keep the persistent lockout, alert, retry safely,
+  and **report unresolved positions accurately** from broker data.
+- R3: acceptance tests for **every** suspension condition; Python may suspend but never reactivate.
+- **No implementation of R1–R10 until Omar approves the revised architecture and plan.** Live trading
+  stays disabled.
