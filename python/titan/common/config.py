@@ -142,6 +142,7 @@ def parse_risk_config(raw: dict) -> RiskConfig:
     _require(payout.get("influences_trading") is False,
              "payout_planning.influences_trading must be false: the payout target may never drive risk or trading")
     _validate_safety(raw.get("safety"))
+    _validate_data_sources(raw.get("data_sources"))
     reserve = payout.get("challenge_reserve")
     _require(isinstance(reserve, dict), "payout_planning.challenge_reserve missing")
     _require(reserve.get("auto_purchase") is False,
@@ -177,6 +178,23 @@ def _validate_safety(safety: object) -> None:
     _require(isinstance(sh.get("active"), bool), "strategy_health.active must be true/false")
     _require(set(sh.get("reactivation_requires", [])) >= {"RETEST_PASSED", "OMAR_APPROVAL"},
              "reactivation must require a passed retest and Omar's approval")
+
+
+def _validate_data_sources(ds: object) -> None:
+    """Omar's data-source policy (2026-12-14)."""
+    _require(isinstance(ds, dict), "data_sources section missing")
+    src = ds.get("sources", {})
+    _require(ds.get("authoritative_execution_source") == "FTMO_MT5",
+             "FTMO MT5 must be the authoritative execution/backtest source")
+    tv = src.get("TRADINGVIEW", {})
+    _require(tv.get("ingest") is False and tv.get("counts_as_validation") is False,
+             "TradingView data may never be ingested or count as validation")
+    _require(set(tv.get("allowed_uses", [])) <= {"PINE_IDEA_CHECK_INSIDE_TRADINGVIEW"},
+             "TradingView allowed uses are limited to Pine idea checks inside TradingView")
+    for name, s in src.items():
+        _require(not (s.get("ingest") and not str(s.get("status", "")).startswith("APPROVED")),
+                 f"{name}: only APPROVED sources may be ingested")
+    _require(ds.get("fill_gaps") is False, "data gaps must never be filled")
 
 
 def load_risk_config(path: str | Path) -> RiskConfig:

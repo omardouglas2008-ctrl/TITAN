@@ -151,5 +151,53 @@
         "OMAR_APPROVAL"
       ]
     }
+  },
+  "data_sources": {
+    "register": "docs/DATA_SOURCE_REGISTER.md",
+    "authoritative_execution_source": "FTMO_MT5",
+    "sources": {
+      "FTMO_MT5": {
+        "status": "APPROVED",
+        "ingest": true
+      },
+      "TRADINGVIEW": {
+        "status": "RESTRICTED",
+        "ingest": false,
+        "allowed_uses": [
+          "PINE_IDEA_CHECK_INSIDE_TRADINGVIEW"
+        ],
+        "counts_as_validation": false
+      },
+      "DUKASCOPY": {
+        "status": "BLOCKED_PENDING_WRITTEN_PERMISSION",
+        "ingest": false
+      },
+      "US_GOV_RELEASES": {
+        "status": "APPROVED",
+        "ingest": true
+      },
+      "FRED_ALFRED": {
+        "status": "APPROVED_PUBLIC_DOMAIN_SERIES_ONLY",
+        "ingest": true
+      },
+      "CFTC_COT": {
+        "status": "APPROVED",
+        "ingest": true
+      },
+      "MT5_CALENDAR": {
+        "status": "APPROVED",
+        "ingest": true
+      },
+      "CME": {
+        "status": "NOT_APPROVED",
+        "ingest": false
+      },
+      "ICE_DXY_DIRECT": {
+        "status": "NOT_APPROVED",
+        "ingest": false
+      }
+    },
+    "history_target_years": 10,
+    "fill_gaps": false
   }
 }

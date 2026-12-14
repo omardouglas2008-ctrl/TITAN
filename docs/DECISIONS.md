@@ -156,3 +156,34 @@ ticket/position id is recorded in TITAN's persisted state or decision journal.
 ### Testing
 - Partial failures, disconnections and failed position closures must be tested (tester and demo).
 - Live trading stays disabled throughout development and testing.
+
+## 2026-12-14 — TradingView restriction and data-source policy (Omar)
+
+1. **TradingView**: no bulk collection, scraping, downloading, extraction or transfer of TradingView
+   market data into TITAN's database, Python learning engine or any other storage, and no automated
+   TradingView data-extraction system. Only permitted uses that keep the data inside TradingView
+   (e.g. optional Pine Script idea checks), within its terms and subscription limits. Pine results are
+   exploratory and never validate TITAN's MQL5 strategy or execution.
+2. **Primary data: FTMO MT5** for XAUUSD ticks/bars, bid/ask, historical spreads, broker execution
+   assumptions, Strategy Tester backtests, execution and slippage analysis. Coverage must be audited
+   (`TITAN_DataCoverage.mq5`) before any claim about history length.
+3. **Secondary: Dukascopy**: investigate as an independent supplement; review licensing, document
+   permitted use, verify timestamps/timezones, check quality, compare with FTMO, keep attribution and
+   versions. Never assumed to reproduce FTMO execution.
+   *Finding (2026-12-14):* Dukascopy's website terms allow personal non-commercial use but forbid using
+   its content "to construct a database of any kind" and automated bots without written consent.
+   Status: **blocked pending Dukascopy's written permission** (`docs/DATA_SOURCE_REGISTER.md`).
+4. **External economic data** from permitted sources (Fed, CPI, PCE, NFP, calendars, dollar index,
+   Treasury yields, CFTC COT, CME gold information) with publication timestamps and source metadata;
+   look-ahead prevented. *Finding:* ICE's DXY and CME market data are licensed; use FTMO's DXY CFD or the
+   Fed's dollar index, and CFTC COT for futures positioning, unless a licence is obtained.
+5. **Ten-year target kept**: best legally permitted, reliable combination of sources; unavailable
+   periods are reported, never fabricated or silently filled.
+6. **Validation**: MT5 Strategy Tester on the real MQL5 EA, **including visual testing** so Omar can
+   watch entries, exits, decisions and risk controls candle by candle. Python backtests and Pine
+   experiments are supplementary only.
+7. Documentation added/updated: `CLAUDE_CODE_INSTRUCTIONS.md`, `docs/DATA_INTELLIGENCE.md`,
+   `docs/DATA_SOURCE_REGISTER.md`, `docs/BACKTESTING_VALIDATION_PLAN.md`, acceptance tests D1–D7 and V1–V5.
+8. Previously approved requirements are unchanged: controlled learning, four agents, seven
+   strategies, independent Risk Guardian, R1–R10. Live trading stays disabled until all validation and
+   human approval stages are complete.
