@@ -150,7 +150,9 @@
       "reactivation_requires": [
         "RETEST_PASSED",
         "OMAR_APPROVAL"
-      ]
+      ],
+      "thresholds_approved": true,
+      "thresholds_approved_on": "2026-12-14"
     }
   },
   "data_sources": {

@@ -332,5 +332,5 @@ Phase 1 foundation (health, bridge, DB, logging)  ── done, awaiting compile 
 
 ## Decisions (resolved 2026-12-14)
 
-See `docs/DECISIONS.md`. Still open: Omar's approval of the exact R3 thresholds above before
-`strategy_health.active` can be set to `true`.
+See `docs/DECISIONS.md`. **Plan approved by Omar on 2026-12-14**, including the R3 thresholds.
+`strategy_health.active` is switched on only after the R3 code passes its acceptance tests.

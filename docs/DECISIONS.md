@@ -197,3 +197,13 @@ Confirmed as recorded above, with these clarifications:
 - R3: acceptance tests for **every** suspension condition; Python may suspend but never reactivate.
 - **No implementation of R1–R10 until Omar approves the revised architecture and plan.** Live trading
   stays disabled.
+
+## 2026-12-14 (07:52 UTC) — Revised plan approved (Omar: "its all approved")
+Approved: PR 3 as it stands, i.e. R1–R10 design and acceptance tests, dependency map and updated
+phase plan, the exact R3 suspension thresholds, the data-source policy and the TradingView audit
+recommendation.
+- R3 thresholds are approved (`strategy_health.thresholds_approved = true`). `strategy_health.active`
+  stays `false` until the R3 code exists and its acceptance tests pass; switching it on is reported
+  to Omar when that happens.
+- Phase order unchanged: Phase 1 must pass its tests (MQL5 compile, unit-test script, account
+  detection on Omar's PC) before Phase 2 starts. Live trading stays disabled.
