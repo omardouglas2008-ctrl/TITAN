@@ -84,3 +84,12 @@ def test_ledger_rejects_unpaid_or_simulated_money(tmp_path):
         conn.execute(ins, ("t", "CONTRIBUTION", 520, 2, None))
         conn.execute(ins, ("t", "WITHDRAWAL", 100, None, "Omar"))
     assert conn.execute("SELECT COUNT(*) FROM reserve_ledger").fetchone()[0] == 2
+
+
+def test_configured_provisional_fee_gives_omars_target():
+    r = CFG["payout_planning"]["challenge_reserve"]
+    assert (r["challenge_fee_amount"], r["challenge_fee_currency"], r["challenge_fee_status"]) == \
+        (619.0, "USD", "PROVISIONAL")
+    pol = ReservePolicy(initial_rate=r["initial_rate"], reduced_rate=r["reduced_rate"],
+                        target_buffer=r["target_buffer"], challenge_fee=r["challenge_fee_amount"])
+    assert pol.target == 773.75

@@ -99,6 +99,8 @@ is what changes, not the risk.
 | Purchases | **never automatic**; every challenge purchase needs Omar's approval | `auto_purchase=false` (config rejects `true`); withdrawals require `approved_by` |
 | Trading | reserve target/balance never influence trading or risk | config + import-boundary test |
 
-**Challenge fee:** not yet recorded. FTMO's public pages checked on 2026-12-14 show only a
-starting price ("from €89") and not the $100k price, so `challenge_fee_amount` is `null` until Omar
-enters the price he actually pays (and its currency). Until then the 50% rate applies.
+**Challenge fee (updated 2026-12-14 by Omar):** provisional standard fee **$619 USD** →
+reserve target **$773.75 USD** (incl. 25% buffer). This is *not* Omar's confirmed purchase price
+(`challenge_fee_status = PROVISIONAL`). Before buying, Omar provides the actual checkout amount;
+the config is then updated to that amount and the status set to `CONFIRMED`. The fee stays a
+config value, never hard-coded.

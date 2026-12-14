@@ -77,10 +77,12 @@
       "initial_rate": 0.5,
       "reduced_rate": 0.25,
       "target_buffer": 0.25,
-      "challenge_fee_amount": null,
-      "challenge_fee_currency": null,
+      "challenge_fee_amount": 619.0,
+      "challenge_fee_currency": "USD",
       "challenge_fee_verified_on": null,
-      "auto_purchase": false
+      "auto_purchase": false,
+      "challenge_fee_status": "PROVISIONAL",
+      "challenge_fee_note": "Provisional standard fee given by Omar 2026-12-14, not his confirmed purchase price. Replace with the actual checkout amount before purchase and set status CONFIRMED."
     }
   }
 }
