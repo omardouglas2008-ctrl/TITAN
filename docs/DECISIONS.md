@@ -46,3 +46,61 @@ Omar approved the architecture (`docs/ARCHITECTURE.md`) and the phased developme
 - Python orchestrates tester runs, validates data, and computes walk-forward, Monte Carlo, stress and FTMO-simulation results from the EA's own trade and decision logs.
 - Python reference models are for research only; their results never count toward approval.
 - Execution behaviour (SL verification, retcode handling, partial fills, duplicates after restart) is tested in the tester and on demo, not simulated in Python.
+
+## 2026-12-14 — Sustainable payout objective (Omar)
+
+**Business objective:** a robust system that can produce consistent FTMO rewards, with an initial
+planning goal of **≥ $1,000 payout per eligible reward period** on the $100k 2-Step account.
+
+| Reward ratio | Gross simulated profit needed | % of $100k |
+|---|---|---|
+| 80% (2-Step default) | $1,250.00 | 1.25% |
+| 90% (Scaling Plan / Premium conditions met) | $1,111.12 | 1.11% |
+
+Verified 2026-12-14 on [ftmo.com](https://ftmo.com/en/faq/how-do-i-withdraw-my-profits/): 2-Step reward is 80%
+of simulated profit, rising to 90% if Scaling Plan or Premium Programme conditions are met; a claim
+can be requested on the 14th day after the first trade or any later day.
+
+**Rules (binding):**
+1. Account protection and FTMO objectives come first.
+2. Optimise for consistent, positive risk-adjusted performance and long-term survival.
+3. ~1.25% per period is sought only when market conditions support it. It is a **planning figure,
+   not a trading target**.
+4. The payout target is **never an input** to risk %, position size, strategy selection, trade
+   frequency or the Risk Guardian. Enforced: `payout_planning.influences_trading` must be `false`
+   or the config is rejected.
+5. A missed target never triggers more trades, bigger size, martingale, revenge trading or recovery
+   sizing.
+6. Gross profit, reward share, estimated payout and actual payout are tracked **separately**
+   (`reward_periods` table).
+7. Not every period will be profitable; reports must show losing and flat periods.
+8. Part of each withdrawal is reserved for future challenge fees (see the reserve policy below).
+   Money needed for essential expenses is never used to recover trading losses.
+
+**Engineering note (Claude):** 1.25% per 14-day period at 0.10–0.25% risk per trade means about
++5 R (at 0.25%) to +12.5 R (at 0.10%) net per period. At a realistic expectancy of +0.2 R per trade
+that's ~25–60 winning-expectancy trades per period, more than the current 3-trades/day cap and the
+"don't force trades" rule are likely to produce. Over a year it is ~30%+, which is high for this risk
+level. Backtests (Phase 5) will show what the strategies actually support; if it's less, the target
+is what changes, not the risk.
+
+## 2026-12-14 — Replacement-challenge reserve policy (Omar)
+
+| Rule | Value | Where enforced |
+|---|---|---|
+| Contribution rate | **50%** of every *actual received* payout | `research/reserve.py` |
+| Reserve target | current fee of one replacement $100k 2-Step challenge × **1.25** | `ReservePolicy.target` |
+| After target is reached | **25%** of future payouts | `contribution()` |
+| Payout that crosses the target | 50% until the target is hit, 25% of the remainder of that payout | `contribution()` |
+| Fee unknown | stay at 50% (safer) | `contribution()` |
+| Balance falls below target again (fee rises, or after an approved purchase) | back to 50% | `contribution()` |
+| Source of money | only payouts FTMO has actually paid; simulated profit and estimated payouts never count | DB trigger on `reserve_ledger` |
+| Separation | reserve balance tracked in its own ledger, never mixed with trading capital or equity | `reserve_ledger` table |
+| Purchases | **never automatic**; every challenge purchase needs Omar's approval | `auto_purchase=false` (config rejects `true`); withdrawals require `approved_by` |
+| Trading | reserve target/balance never influence trading or risk | config + import-boundary test |
+
+**Challenge fee (updated 2026-12-14 by Omar):** provisional standard fee **$619 USD** →
+reserve target **$773.75 USD** (incl. 25% buffer). This is *not* Omar's confirmed purchase price
+(`challenge_fee_status = PROVISIONAL`). Before buying, Omar provides the actual checkout amount;
+the config is then updated to that amount and the status set to `CONFIRMED`. The fee stays a
+config value, never hard-coded.

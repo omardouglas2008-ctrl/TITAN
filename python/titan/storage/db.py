@@ -1,0 +1,156 @@
+"""SQLite storage for TITAN (WAL mode, versioned migrations, online backups).
+
+Tables cover the Phase 1 needs (events, account/symbol snapshots, health) and
+reserve the core research tables so later phases add columns via migrations
+instead of ad-hoc schema changes.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+MIGRATIONS: list[str] = [
+    # v1 — foundation
+    """
+    CREATE TABLE events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_utc TEXT NOT NULL,
+        source TEXT NOT NULL,          -- 'ea' | 'python'
+        level TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        message TEXT NOT NULL,
+        data_json TEXT
+    );
+    CREATE INDEX ix_events_ts ON events(ts_utc);
+    CREATE TABLE account_snapshots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_utc TEXT NOT NULL,
+        login INTEGER NOT NULL,
+        server TEXT NOT NULL,
+        company TEXT NOT NULL,
+        currency TEXT NOT NULL,
+        margin_mode TEXT NOT NULL,
+        leverage INTEGER NOT NULL,
+        balance REAL NOT NULL,
+        equity REAL NOT NULL
+    );
+    CREATE TABLE symbol_specs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_utc TEXT NOT NULL,
+        server TEXT NOT NULL,
+        symbol TEXT NOT NULL,
+        spec_json TEXT NOT NULL
+    );
+    CREATE TABLE health_checks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_utc TEXT NOT NULL,
+        state TEXT NOT NULL,
+        execution_mode TEXT NOT NULL,
+        reasons_json TEXT NOT NULL,
+        checks_json TEXT NOT NULL
+    );
+    CREATE TABLE config_versions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_utc TEXT NOT NULL,
+        sha256 TEXT NOT NULL UNIQUE,
+        content_json TEXT NOT NULL,
+        approved_by TEXT
+    );
+    """,
+    # v2 — reward/payout tracking (Omar 2026-12-14): gross, share, estimate and actual kept apart
+    """
+    CREATE TABLE reward_periods (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_login INTEGER NOT NULL,
+        period_start_utc TEXT NOT NULL,
+        period_end_utc TEXT,
+        gross_profit_usd REAL,           -- simulated account profit for the period (can be <= 0)
+        reward_ratio REAL,               -- 0.80 default, 0.90 if qualified
+        estimated_payout_usd REAL,       -- max(gross, 0) * ratio, computed, not received
+        actual_payout_usd REAL,          -- what FTMO actually paid (NULL until received)
+        fee_reserve_usd REAL,            -- amount set aside from the payout for fees/costs
+        status TEXT NOT NULL DEFAULT 'OPEN',  -- OPEN | CLAIMED | PAID | NO_PAYOUT
+        notes TEXT
+    );
+    """,
+    # v3 — replacement-challenge reserve ledger (Omar 2026-12-14). Separate from trading capital.
+    """
+    ALTER TABLE reward_periods DROP COLUMN fee_reserve_usd;
+    CREATE TABLE reserve_ledger (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_utc TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('CONTRIBUTION', 'WITHDRAWAL')),
+        amount_usd REAL NOT NULL CHECK (amount_usd > 0),
+        reward_period_id INTEGER REFERENCES reward_periods(id),
+        approved_by TEXT,
+        notes TEXT,
+        -- contributions must come from a PAID period; withdrawals need an approver
+        CHECK ((kind = 'CONTRIBUTION' AND reward_period_id IS NOT NULL)
+            OR (kind = 'WITHDRAWAL' AND approved_by IS NOT NULL))
+    );
+    CREATE TRIGGER reserve_contribution_needs_actual_payout
+    BEFORE INSERT ON reserve_ledger
+    WHEN NEW.kind = 'CONTRIBUTION' AND NOT EXISTS (
+        SELECT 1 FROM reward_periods
+        WHERE id = NEW.reward_period_id AND status = 'PAID' AND actual_payout_usd > 0)
+    BEGIN
+        SELECT RAISE(ABORT, 'reserve contributions require an actually paid payout');
+    END;
+    """,
+]
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def connect(path: str | Path) -> sqlite3.Connection:
+    """Open the database, enable WAL + foreign keys, and apply pending migrations."""
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    migrate(conn)
+    return conn
+
+
+def schema_version(conn: sqlite3.Connection) -> int:
+    return conn.execute("PRAGMA user_version").fetchone()[0]
+
+
+def migrate(conn: sqlite3.Connection) -> int:
+    current = schema_version(conn)
+    for version, sql in enumerate(MIGRATIONS[current:], start=current + 1):
+        with conn:  # one transaction per migration
+            conn.executescript(sql)
+            conn.execute(f"PRAGMA user_version = {version}")
+    return schema_version(conn)
+
+
+def log_event(conn: sqlite3.Connection, source: str, level: str, kind: str, message: str,
+              data: dict | None = None) -> int:
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO events(ts_utc, source, level, kind, message, data_json) VALUES (?,?,?,?,?,?)",
+            (_now(), source, level, kind, message, json.dumps(data) if data is not None else None),
+        )
+    return int(cur.lastrowid)
+
+
+def backup(conn: sqlite3.Connection, backup_dir: str | Path, keep: int = 14) -> Path:
+    """Consistent online backup via SQLite's backup API; keeps the newest `keep` files."""
+    d = Path(backup_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    target = d / f"titan-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%f}.db"
+    dst = sqlite3.connect(str(target))
+    try:
+        conn.backup(dst)
+    finally:
+        dst.close()
+    for old in sorted(d.glob("titan-*.db"))[:-keep]:
+        old.unlink()
+    return target

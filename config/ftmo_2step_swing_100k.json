@@ -62,5 +62,27 @@
     "expected_login": null,
     "note": "Detected automatically by the EA. Trading stays disabled until Omar confirms the detected server/login and they are written here."
   },
-  "live_trading_enabled": false
+  "live_trading_enabled": false,
+  "payout_planning": {
+    "note": "Planning figures only. Never an input to risk sizing, strategy selection or trade frequency.",
+    "target_payout_usd": 1000.0,
+    "reward_ratio_default": 0.8,
+    "reward_ratio_qualified": 0.9,
+    "first_claim_min_days_after_first_trade": 14,
+    "influences_trading": false,
+    "verified_on": "2026-12-14",
+    "source": "https://ftmo.com/en/faq/how-do-i-withdraw-my-profits/",
+    "challenge_reserve": {
+      "note": "Funded only from ACTUAL received payouts. Separate from trading capital. Never buys a challenge automatically. Never a trading input.",
+      "initial_rate": 0.5,
+      "reduced_rate": 0.25,
+      "target_buffer": 0.25,
+      "challenge_fee_amount": 619.0,
+      "challenge_fee_currency": "USD",
+      "challenge_fee_verified_on": null,
+      "auto_purchase": false,
+      "challenge_fee_status": "PROVISIONAL",
+      "challenge_fee_note": "Provisional standard fee given by Omar 2026-12-14, not his confirmed purchase price. Replace with the actual checkout amount before purchase and set status CONFIRMED."
+    }
+  }
 }
