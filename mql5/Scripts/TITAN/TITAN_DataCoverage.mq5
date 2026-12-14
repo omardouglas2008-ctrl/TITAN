@@ -93,7 +93,7 @@ void OnStart(void)
         }
       int with_quotes = 0;
       double spreads[];
-      ArrayResize(spreads, MathMax(n, 0));
+      ArrayResize(spreads, n > 0 ? n : 0);
       for(int j = 0; j < n; j++)
         if(ticks[j].bid > 0 && ticks[j].ask >= ticks[j].bid)
           {
