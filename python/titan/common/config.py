@@ -137,6 +137,10 @@ def parse_risk_config(raw: dict) -> RiskConfig:
     _require(cfg.weekend_no_entry_before_close_min >= 0 and cfg.weekend_reopen_no_entry_min >= 0,
              "weekend entry blackout minutes must be >= 0")
     _require(isinstance(cfg.live_trading_enabled, bool), "live_trading_enabled must be true/false")
+    payout = raw.get("payout_planning")
+    _require(isinstance(payout, dict), "payout_planning section missing")
+    _require(payout.get("influences_trading") is False,
+             "payout_planning.influences_trading must be false: the payout target may never drive risk or trading")
     return cfg
 
 

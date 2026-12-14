@@ -62,5 +62,16 @@
     "expected_login": null,
     "note": "Detected automatically by the EA. Trading stays disabled until Omar confirms the detected server/login and they are written here."
   },
-  "live_trading_enabled": false
+  "live_trading_enabled": false,
+  "payout_planning": {
+    "note": "Planning figures only. Never an input to risk sizing, strategy selection or trade frequency.",
+    "target_payout_usd": 1000.0,
+    "reward_ratio_default": 0.8,
+    "reward_ratio_qualified": 0.9,
+    "first_claim_min_days_after_first_trade": 14,
+    "fee_reserve_usd": null,
+    "influences_trading": false,
+    "verified_on": "2026-12-14",
+    "source": "https://ftmo.com/en/faq/how-do-i-withdraw-my-profits/"
+  }
 }

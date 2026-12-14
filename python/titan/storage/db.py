@@ -59,6 +59,22 @@ MIGRATIONS: list[str] = [
         approved_by TEXT
     );
     """,
+    # v2 — reward/payout tracking (Omar 2026-12-14): gross, share, estimate and actual kept apart
+    """
+    CREATE TABLE reward_periods (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_login INTEGER NOT NULL,
+        period_start_utc TEXT NOT NULL,
+        period_end_utc TEXT,
+        gross_profit_usd REAL,           -- simulated account profit for the period (can be <= 0)
+        reward_ratio REAL,               -- 0.80 default, 0.90 if qualified
+        estimated_payout_usd REAL,       -- max(gross, 0) * ratio, computed, not received
+        actual_payout_usd REAL,          -- what FTMO actually paid (NULL until received)
+        fee_reserve_usd REAL,            -- amount set aside from the payout for fees/costs
+        status TEXT NOT NULL DEFAULT 'OPEN',  -- OPEN | CLAIMED | PAID | NO_PAYOUT
+        notes TEXT
+    );
+    """,
 ]
 
 
