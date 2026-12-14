@@ -84,5 +84,123 @@
       "challenge_fee_status": "PROVISIONAL",
       "challenge_fee_note": "Provisional standard fee given by Omar 2026-12-14, not his confirmed purchase price. Replace with the actual checkout amount before purchase and set status CONFIRMED."
     }
+  },
+  "safety": {
+    "ownership": {
+      "require_magic_range": true,
+      "require_journal_record": true,
+      "touch_unverified": false
+    },
+    "kill_switch": {
+      "manual_modes": [
+        "KILL",
+        "ENTRY_BLOCK"
+      ],
+      "persistent": true,
+      "close_retry_attempts": 5,
+      "close_retry_backoff_seconds": [
+        1,
+        2,
+        5,
+        10,
+        30
+      ],
+      "default_mode": "KILL"
+    },
+    "calendar": {
+      "fallback": "FAIL_CLOSED",
+      "max_staleness_hours": 12,
+      "high_impact_pre_min": 30,
+      "high_impact_post_min": 30,
+      "tier1_events": [
+        "FOMC",
+        "NFP",
+        "CPI"
+      ],
+      "tier1_pre_min": 60,
+      "tier1_post_min": 60,
+      "close_positions_for_news": false
+    },
+    "alerts": {
+      "channels": [
+        "push",
+        "email"
+      ],
+      "dedupe_cooldown_minutes": 15,
+      "types": [
+        "EMERGENCY_SHUTDOWN",
+        "RISK_VIOLATION",
+        "EXECUTION_FAILURE",
+        "STRATEGY_SUSPENSION",
+        "DISCONNECTION",
+        "RECOVERY_FAILURE"
+      ]
+    },
+    "strategy_health": {
+      "active": false,
+      "min_trades": 20,
+      "s1_mc_drawdown_percentile": 95,
+      "s2_mc_streak_percentile": 99,
+      "s3_window_trades": 30,
+      "s3_p_value": 0.1,
+      "s4_early_loss_cap_r": 3.0,
+      "s4_total_loss_cap_r": 8.0,
+      "s5_slippage_multiple": 2.0,
+      "s6_drift_status": "RED",
+      "reactivation_requires": [
+        "RETEST_PASSED",
+        "OMAR_APPROVAL"
+      ],
+      "thresholds_approved": true,
+      "thresholds_approved_on": "2026-12-14"
+    }
+  },
+  "data_sources": {
+    "register": "docs/DATA_SOURCE_REGISTER.md",
+    "authoritative_execution_source": "FTMO_MT5",
+    "sources": {
+      "FTMO_MT5": {
+        "status": "APPROVED",
+        "ingest": true
+      },
+      "TRADINGVIEW": {
+        "status": "RESTRICTED",
+        "ingest": false,
+        "allowed_uses": [
+          "PINE_IDEA_CHECK_INSIDE_TRADINGVIEW"
+        ],
+        "counts_as_validation": false
+      },
+      "DUKASCOPY": {
+        "status": "BLOCKED_PENDING_WRITTEN_PERMISSION",
+        "ingest": false
+      },
+      "US_GOV_RELEASES": {
+        "status": "APPROVED",
+        "ingest": true
+      },
+      "FRED_ALFRED": {
+        "status": "APPROVED_PUBLIC_DOMAIN_SERIES_ONLY",
+        "ingest": true
+      },
+      "CFTC_COT": {
+        "status": "APPROVED",
+        "ingest": true
+      },
+      "MT5_CALENDAR": {
+        "status": "APPROVED",
+        "ingest": true
+      },
+      "CME": {
+        "status": "NOT_APPROVED",
+        "ingest": false
+      },
+      "ICE_DXY_DIRECT": {
+        "status": "NOT_APPROVED",
+        "ingest": false
+      }
+    },
+    "history_target_years": 10,
+    "fill_gaps": false
   }
 }

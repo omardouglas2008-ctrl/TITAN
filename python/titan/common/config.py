@@ -141,11 +141,61 @@ def parse_risk_config(raw: dict) -> RiskConfig:
     _require(isinstance(payout, dict), "payout_planning section missing")
     _require(payout.get("influences_trading") is False,
              "payout_planning.influences_trading must be false: the payout target may never drive risk or trading")
+    _validate_safety(raw.get("safety"))
+    _validate_data_sources(raw.get("data_sources"))
     reserve = payout.get("challenge_reserve")
     _require(isinstance(reserve, dict), "payout_planning.challenge_reserve missing")
     _require(reserve.get("auto_purchase") is False,
              "challenge_reserve.auto_purchase must be false: purchases need Omar's approval")
     return cfg
+
+
+REQUIRED_ALERT_TYPES = {"EMERGENCY_SHUTDOWN", "RISK_VIOLATION", "EXECUTION_FAILURE",
+                        "STRATEGY_SUSPENSION", "DISCONNECTION", "RECOVERY_FAILURE"}
+
+
+def _validate_safety(safety: object) -> None:
+    """Omar's R1-R10 decisions (2026-12-14) are invariants, not tunables."""
+    _require(isinstance(safety, dict), "safety section missing")
+    own, kill = safety.get("ownership", {}), safety.get("kill_switch", {})
+    cal, alerts, sh = safety.get("calendar", {}), safety.get("alerts", {}), safety.get("strategy_health", {})
+    _require(own.get("require_magic_range") is True and own.get("require_journal_record") is True,
+             "ownership must require both TITAN magic range and a journal record")
+    _require(own.get("touch_unverified") is False, "unverified positions must never be touched")
+    _require(set(kill.get("manual_modes", [])) == {"KILL", "ENTRY_BLOCK"}, "kill modes must be KILL and ENTRY_BLOCK")
+    _require(kill.get("persistent") is True, "kill switch must be persistent")
+    _require(kill.get("default_mode") == "KILL", "default emergency mode must be KILL")
+    _require(cal.get("fallback") == "FAIL_CLOSED", "calendar fallback must be FAIL_CLOSED")
+    _require(cal.get("close_positions_for_news") is False, "positions are not closed for news")
+    _require(cal.get("high_impact_pre_min", 0) >= 30 and cal.get("high_impact_post_min", 0) >= 30,
+             "high-impact news window must be at least 30/30 minutes")
+    _require(cal.get("tier1_pre_min", 0) >= 60 and cal.get("tier1_post_min", 0) >= 60,
+             "FOMC/NFP/CPI window must be at least 60/60 minutes")
+    _require({"FOMC", "NFP", "CPI"} <= set(cal.get("tier1_events", [])), "tier-1 events must include FOMC, NFP, CPI")
+    _require(0 < float(cal.get("max_staleness_hours", 0)) <= 24, "calendar staleness limit must be 0-24h")
+    _require({"push", "email"} <= set(alerts.get("channels", [])), "alerts must go to push and email")
+    _require(REQUIRED_ALERT_TYPES <= set(alerts.get("types", [])), "missing required alert types")
+    _require(float(alerts.get("dedupe_cooldown_minutes", 0)) > 0, "alert de-duplication must be on")
+    _require(isinstance(sh.get("active"), bool), "strategy_health.active must be true/false")
+    _require(set(sh.get("reactivation_requires", [])) >= {"RETEST_PASSED", "OMAR_APPROVAL"},
+             "reactivation must require a passed retest and Omar's approval")
+
+
+def _validate_data_sources(ds: object) -> None:
+    """Omar's data-source policy (2026-12-14)."""
+    _require(isinstance(ds, dict), "data_sources section missing")
+    src = ds.get("sources", {})
+    _require(ds.get("authoritative_execution_source") == "FTMO_MT5",
+             "FTMO MT5 must be the authoritative execution/backtest source")
+    tv = src.get("TRADINGVIEW", {})
+    _require(tv.get("ingest") is False and tv.get("counts_as_validation") is False,
+             "TradingView data may never be ingested or count as validation")
+    _require(set(tv.get("allowed_uses", [])) <= {"PINE_IDEA_CHECK_INSIDE_TRADINGVIEW"},
+             "TradingView allowed uses are limited to Pine idea checks inside TradingView")
+    for name, s in src.items():
+        _require(not (s.get("ingest") and not str(s.get("status", "")).startswith("APPROVED")),
+                 f"{name}: only APPROVED sources may be ingested")
+    _require(ds.get("fill_gaps") is False, "data gaps must never be filled")
 
 
 def load_risk_config(path: str | Path) -> RiskConfig:

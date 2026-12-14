@@ -19,6 +19,7 @@ In MT5: **File → Open Data Folder**. That opens a folder that contains `MQL5`.
 | `mql5\Include\TITAN\` (whole folder) | `MQL5\Include\TITAN\` |
 | `mql5\Experts\TITAN\TITAN.mq5` | `MQL5\Experts\TITAN\TITAN.mq5` |
 | `mql5\Scripts\TITAN\TITAN_UnitTests.mq5` | `MQL5\Scripts\TITAN\TITAN_UnitTests.mq5` |
+| `mql5\Scripts\TITAN\TITAN_DataCoverage.mq5` | `MQL5\Scripts\TITAN\TITAN_DataCoverage.mq5` |
 
 Nothing goes near NasdaqDay's files.
 
@@ -30,6 +31,13 @@ so this is the first real compile.
 ## 4. Run the MQL5 unit tests
 In MT5 Navigator → Scripts → TITAN → drag `TITAN_UnitTests` onto any chart.
 The **Experts** tab shows `PASS`/`FAIL` lines and a final `TITAN unit tests: N passed, M failed`. Send me that output.
+
+## 4b. Audit FTMO data coverage (read-only)
+Copy `mql5\Scripts\TITAN\TITAN_DataCoverage.mq5` to `MQL5\Scripts\TITAN\`, compile, and drag it onto an
+**XAUUSD** chart. It reports the first available dates for M1/H1/D1 and, for each year since 2014,
+M1 bar counts and a sample day of real ticks with spreads. It also writes a CSV under
+`Common\Files\TITAN\coverage\`. Run it twice if the first run shows zero ticks (MT5 downloads
+history on demand). Send me the CSV.
 
 ## 5. Attach the EA (read-only)
 Open an **XAUUSD** chart (any timeframe), drag `TITAN` onto it, leave inputs at default, OK.

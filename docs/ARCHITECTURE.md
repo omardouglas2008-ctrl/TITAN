@@ -203,7 +203,19 @@ titan/
   python/tests/           pytest suite
 ```
 
-## 12. Open questions for Omar
+## 12. Expansion requirements R1–R10
+
+Risk Sentinel, economic calendar, strategy health, drift detection, execution protection,
+recovery, version control, MQL5 tester verification, kill switch and independent reporting are
+designed in [EXPANSION_PLAN.md](EXPANSION_PLAN.md), including dependencies and the updated phase plan.
+
+## 12b. Data intelligence
+
+Data sources, licence status, point-in-time rules and the TradingView restriction:
+[DATA_INTELLIGENCE.md](DATA_INTELLIGENCE.md), [DATA_SOURCE_REGISTER.md](DATA_SOURCE_REGISTER.md).
+Validation: [BACKTESTING_VALIDATION_PLAN.md](BACKTESTING_VALIDATION_PLAN.md).
+
+## 13. Open questions for Omar
 
 1. ~~AI-outage policy~~ resolved by directive 2: fail closed.
 2. Where does MT5 run: home PC or VPS? (affects the operational-limit risk above)
