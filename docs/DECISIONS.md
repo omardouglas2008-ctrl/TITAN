@@ -104,3 +104,12 @@ reserve target **$773.75 USD** (incl. 25% buffer). This is *not* Omar's confirme
 (`challenge_fee_status = PROVISIONAL`). Before buying, Omar provides the actual checkout amount;
 the config is then updated to that amount and the status set to `CONFIRMED`. The fee stays a
 config value, never hard-coded.
+
+## 2026-12-14 — Expansion requirements R1–R10 (Omar)
+
+Omar added: Risk Sentinel, economic calendar restrictions with safe fallback, strategy health
+monitoring with automatic suspension, performance drift detection, execution protection, recovery
+system, version control with rollback, real MT5 Strategy Tester verification, emergency kill switch
+with persistent lockouts, and independent expected-vs-actual reporting. Each needs backend logic,
+tests, failure handling and documented acceptance criteria. Live trading stays disabled.
+Design and dependencies: `docs/EXPANSION_PLAN.md` (awaiting Omar's approval before implementation).

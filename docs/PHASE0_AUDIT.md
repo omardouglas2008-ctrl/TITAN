@@ -126,6 +126,8 @@ integration and demo validation; strategy approval system (8 stages); experiment
 
 One PR per phase, tests run and reported, then stop for approval.
 
+**2026-12-14:** requirements R1–R10 were added to these phases. See `docs/EXPANSION_PLAN.md`. From Phase 2 on, every phase also needs MT5 Strategy Tester integration tests (R8) to pass on Omar's PC.
+
 ## 8. Tests and acceptance criteria per phase
 
 | Phase | Required tests | Accept when |
