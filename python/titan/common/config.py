@@ -141,6 +141,10 @@ def parse_risk_config(raw: dict) -> RiskConfig:
     _require(isinstance(payout, dict), "payout_planning section missing")
     _require(payout.get("influences_trading") is False,
              "payout_planning.influences_trading must be false: the payout target may never drive risk or trading")
+    reserve = payout.get("challenge_reserve")
+    _require(isinstance(reserve, dict), "payout_planning.challenge_reserve missing")
+    _require(reserve.get("auto_purchase") is False,
+             "challenge_reserve.auto_purchase must be false: purchases need Omar's approval")
     return cfg
 
 

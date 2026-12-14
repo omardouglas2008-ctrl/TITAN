@@ -74,9 +74,8 @@ can be requested on the 14th day after the first trade or any later day.
 6. Gross profit, reward share, estimated payout and actual payout are tracked **separately**
    (`reward_periods` table).
 7. Not every period will be profitable; reports must show losing and flat periods.
-8. Part of each withdrawal is reserved for future challenge fees and running costs
-   (`fee_reserve_usd`, amount to be set by Omar). Money needed for essential expenses is never used to
-   recover trading losses.
+8. Part of each withdrawal is reserved for future challenge fees (see the reserve policy below).
+   Money needed for essential expenses is never used to recover trading losses.
 
 **Engineering note (Claude):** 1.25% per 14-day period at 0.10–0.25% risk per trade means about
 +5 R (at 0.25%) to +12.5 R (at 0.10%) net per period. At a realistic expectancy of +0.2 R per trade
@@ -84,3 +83,22 @@ that's ~25–60 winning-expectancy trades per period, more than the current 3-tr
 "don't force trades" rule are likely to produce. Over a year it is ~30%+, which is high for this risk
 level. Backtests (Phase 5) will show what the strategies actually support; if it's less, the target
 is what changes, not the risk.
+
+## 2026-12-14 — Replacement-challenge reserve policy (Omar)
+
+| Rule | Value | Where enforced |
+|---|---|---|
+| Contribution rate | **50%** of every *actual received* payout | `research/reserve.py` |
+| Reserve target | current fee of one replacement $100k 2-Step challenge × **1.25** | `ReservePolicy.target` |
+| After target is reached | **25%** of future payouts | `contribution()` |
+| Payout that crosses the target | 50% until the target is hit, 25% of the remainder of that payout | `contribution()` |
+| Fee unknown | stay at 50% (safer) | `contribution()` |
+| Balance falls below target again (fee rises, or after an approved purchase) | back to 50% | `contribution()` |
+| Source of money | only payouts FTMO has actually paid; simulated profit and estimated payouts never count | DB trigger on `reserve_ledger` |
+| Separation | reserve balance tracked in its own ledger, never mixed with trading capital or equity | `reserve_ledger` table |
+| Purchases | **never automatic**; every challenge purchase needs Omar's approval | `auto_purchase=false` (config rejects `true`); withdrawals require `approved_by` |
+| Trading | reserve target/balance never influence trading or risk | config + import-boundary test |
+
+**Challenge fee:** not yet recorded. FTMO's public pages checked on 2026-12-14 show only a
+starting price ("from €89") and not the $100k price, so `challenge_fee_amount` is `null` until Omar
+enters the price he actually pays (and its currency). Until then the 50% rate applies.

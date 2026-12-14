@@ -75,6 +75,30 @@ MIGRATIONS: list[str] = [
         notes TEXT
     );
     """,
+    # v3 — replacement-challenge reserve ledger (Omar 2026-12-14). Separate from trading capital.
+    """
+    ALTER TABLE reward_periods DROP COLUMN fee_reserve_usd;
+    CREATE TABLE reserve_ledger (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_utc TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('CONTRIBUTION', 'WITHDRAWAL')),
+        amount_usd REAL NOT NULL CHECK (amount_usd > 0),
+        reward_period_id INTEGER REFERENCES reward_periods(id),
+        approved_by TEXT,
+        notes TEXT,
+        -- contributions must come from a PAID period; withdrawals need an approver
+        CHECK ((kind = 'CONTRIBUTION' AND reward_period_id IS NOT NULL)
+            OR (kind = 'WITHDRAWAL' AND approved_by IS NOT NULL))
+    );
+    CREATE TRIGGER reserve_contribution_needs_actual_payout
+    BEFORE INSERT ON reserve_ledger
+    WHEN NEW.kind = 'CONTRIBUTION' AND NOT EXISTS (
+        SELECT 1 FROM reward_periods
+        WHERE id = NEW.reward_period_id AND status = 'PAID' AND actual_payout_usd > 0)
+    BEGIN
+        SELECT RAISE(ABORT, 'reserve contributions require an actually paid payout');
+    END;
+    """,
 ]
 
 

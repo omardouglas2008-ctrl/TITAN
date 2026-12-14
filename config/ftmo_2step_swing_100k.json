@@ -69,9 +69,18 @@
     "reward_ratio_default": 0.8,
     "reward_ratio_qualified": 0.9,
     "first_claim_min_days_after_first_trade": 14,
-    "fee_reserve_usd": null,
     "influences_trading": false,
     "verified_on": "2026-12-14",
-    "source": "https://ftmo.com/en/faq/how-do-i-withdraw-my-profits/"
+    "source": "https://ftmo.com/en/faq/how-do-i-withdraw-my-profits/",
+    "challenge_reserve": {
+      "note": "Funded only from ACTUAL received payouts. Separate from trading capital. Never buys a challenge automatically. Never a trading input.",
+      "initial_rate": 0.5,
+      "reduced_rate": 0.25,
+      "target_buffer": 0.25,
+      "challenge_fee_amount": null,
+      "challenge_fee_currency": null,
+      "challenge_fee_verified_on": null,
+      "auto_purchase": false
+    }
   }
 }

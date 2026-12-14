@@ -49,12 +49,11 @@ def test_config_rejects_payout_driving_trading():
 def test_reward_periods_table_exists(tmp_path):
     conn = dbmod.connect(tmp_path / "t.db")
     cols = {r[1] for r in conn.execute("PRAGMA table_info(reward_periods)")}
-    assert {"gross_profit_usd", "reward_ratio", "estimated_payout_usd", "actual_payout_usd",
-            "fee_reserve_usd"} <= cols
+    assert {"gross_profit_usd", "reward_ratio", "estimated_payout_usd", "actual_payout_usd"} <= cols
 
 
 # Packages that make trading decisions must never import payout planning.
-TRADING_PACKAGES = ["regime", "agents", "bridge", "common", "data"]
+TRADING_PACKAGES = ["regime", "agents", "bridge", "common", "data", "backtest"]
 
 
 def test_trading_code_never_imports_payout_module():
@@ -68,7 +67,7 @@ def test_trading_code_never_imports_payout_module():
                     names = [node.module]
                 elif isinstance(node, ast.Import):
                     names = [a.name for a in node.names]
-                if any("payout" in n for n in names):
+                if any("payout" in n or "reserve" in n for n in names):
                     offenders.append(str(f))
     assert offenders == []
     mql = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "mql5").rglob("*.mq*"))
