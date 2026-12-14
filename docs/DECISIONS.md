@@ -113,3 +113,46 @@ system, version control with rollback, real MT5 Strategy Tester verification, em
 with persistent lockouts, and independent expected-vs-actual reporting. Each needs backend logic,
 tests, failure handling and documented acceptance criteria. Live trading stays disabled.
 Design and dependencies: `docs/EXPANSION_PLAN.md` (awaiting Omar's approval before implementation).
+
+## 2026-12-14 — R1–R10 decisions (Omar)
+
+### Ownership rule (applies to the main EA, the Sentinel, the kill switch and recovery)
+A position or pending order is **TITAN-owned only if positively identified**: symbol is the
+account's XAUUSD symbol **and** magic number is in TITAN's range (7700000–7700099) **and** its
+ticket/position id is recorded in TITAN's persisted state or decision journal.
+- Magic number alone is **not** proof of ownership.
+- If ownership can't be verified, TITAN **does not close or modify** that position or order (not even
+  to add an SL). It raises a critical alert and sets a lockout (no new entries) until Omar resolves it.
+- Manual trades and other EAs' positions are never touched.
+
+### Kill switch (R9)
+| Mode | Effect | Trigger |
+|---|---|---|
+| `KILL` (manual kill switch) | Block all new entries, cancel TITAN-owned pending orders, **close all TITAN-owned open positions** | Manual |
+| `ENTRY_BLOCK` (emergency entry block) | Block new entries only; existing TITAN positions keep their normal management (SL, TP, trailing, exits) | Manual, and automatic lockouts |
+- Both modes are **persistent across EA, terminal and PC restarts**, and reset manually only (with a logged reason).
+- Failed closes are retried with backoff. Each failure raises an alert. The kill state stays active until every TITAN-owned position is confirmed closed or Omar intervenes.
+
+### Economic calendar (R2)
+- If calendar data is **unavailable, stale, incomplete or can't be verified → no new trades** (fail closed). The fixed-time-window fallback is dropped.
+- Windows: **30 min before/after** ordinary high-impact events, **60 min before/after FOMC, NFP and CPI**.
+- Existing positions are **not** closed because news is approaching. Normal risk and SL rules continue.
+
+### Notifications (R1, R5, R6, R9, R3)
+- Channels: **MT5 push notifications and email** (both).
+- Alert on: emergency shutdowns, risk violations, execution failures, strategy suspensions,
+  disconnections, recovery failures.
+- **Duplicate-alert protection**: the same alert key isn't re-sent within a cooldown window; a summary
+  counts the suppressed repeats. A change in severity is always sent.
+- Note: MT5 limits how often notifications can be sent (rate-limited by the terminal), which is
+  another reason for de-duplication. Exact limits verified on Omar's terminal during implementation.
+
+### Strategy suspension (R3) — conditionally approved
+- Automatic suspension is allowed. Exact thresholds are in `docs/EXPANSION_PLAN.md` §R3 and in
+  config `strategy_health`, which stays **`active: false` until Omar approves the documented thresholds**.
+- Reactivation requires a successful retest **and** Omar's explicit approval. Python can never reactivate
+  a strategy on its own; the EA accepts reactivation only with an approval record from Omar.
+
+### Testing
+- Partial failures, disconnections and failed position closures must be tested (tester and demo).
+- Live trading stays disabled throughout development and testing.

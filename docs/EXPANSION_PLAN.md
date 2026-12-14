@@ -1,7 +1,12 @@
 # TITAN — Expansion requirements R1–R10: design, dependencies, acceptance criteria
 
-Requested by Omar on 2026-12-14. Status: **plan only, awaiting approval. No code for R1–R10
-is written yet.** Live trading stays disabled throughout.
+Requested by Omar on 2026-12-14. Omar's decisions on the open items are recorded in
+`docs/DECISIONS.md` (2026-12-14) and applied below. No code for R1–R10 is written yet. Live trading
+stays disabled throughout.
+
+**Ownership rule (all components):** TITAN-owned = XAUUSD symbol **and** TITAN magic range **and**
+ticket recorded in TITAN's state/journal. Magic alone isn't enough. If ownership can't be verified,
+nothing is closed or modified; alert + entry lockout instead. Manual trades and other EAs are never touched.
 
 Every requirement below runs in backend code (MQL5 or Python) with persisted state, failure
 handling and tests. The dashboard only *displays* their state and *sends requests*; it never holds
@@ -22,9 +27,10 @@ and can only ever make TITAN *stricter* (block or suspend), never looser.
   floors, internal lockout levels, open worst-case risk of TITAN-magic positions, missing SLs,
   pending orders, position count/direction, and the main EA's heartbeat (terminal global variable
   updated every timer cycle).
-- Actions, in order of severity: log + alert → set the persistent lockout (R9) → cancel TITAN
-  pending orders → close TITAN positions (only on a hard breach: internal total/daily *stop* level
-  or a position without SL that can't be fixed). It never touches non-TITAN magic numbers.
+- Actions, in order of severity: log + alert → set the persistent lockout (R9) → cancel TITAN-owned
+  pending orders → close TITAN-owned positions (only on a hard breach: internal total/daily *stop*
+  level, or a TITAN-owned position without SL that can't be fixed). It acts **only on positively
+  identified TITAN-owned positions/orders**; unverified ones are left untouched and reported.
 - Python sentinel (`titan/sentinel/`) watches from outside: status-file age, DB writes, EA and
   Sentinel heartbeats; sends alerts. It cannot trade.
 
@@ -35,9 +41,13 @@ missing → main EA refuses new entries (it checks the Sentinel's heartbeat too)
 **Known limit**: both EAs run in the same terminal. If the terminal, PC or connection is down,
 nothing can act; only server-side SLs protect the account. Documented, not solvable in code.
 
-**Acceptance**: tester integration scenarios where equity crosses each threshold → correct action
-within one cycle; heartbeat-loss scenario → lockout; never closes a non-TITAN position (test with a
-foreign-magic position); 100% of Sentinel actions logged with inputs.
+**Acceptance tests**
+- A1.1 Equity crosses each threshold (restrict, stop, daily, total) → correct action within one cycle.
+- A1.2 Main-EA heartbeat lost with positions open → entry lockout + alert; positions untouched unless a hard breach.
+- A1.3 Foreign-magic position, manual trade (magic 0) and a **TITAN-magic position not in TITAN's journal** → none closed or modified, critical alert, entry lockout.
+- A1.4 Hard breach while one close fails (simulated rejection) → retries, alert per failure, lockout stays.
+- A1.5 Sentinel can't read account data / terminal disconnected → lockout + alert, no trading actions.
+- A1.6 Every Sentinel action logged with its inputs; alerts de-duplicated (see Notifications).
 
 ## R2 — Economic calendar restrictions
 
@@ -46,23 +56,26 @@ foreign-magic position); 100% of Sentinel actions logged with inputs.
   filtered to USD events, plus other configured currencies). Importance HIGH events, plus a
   configurable "tier-1" list (FOMC rate decision/minutes, NFP, CPI, PCE, GDP advance, Fed Chair
   testimony).
-- Policy (config): no new entries from `pre_minutes` before to `post_minutes` after an event
-  (defaults 30/30; tier-1 60/60). Optional per-strategy "flatten before tier-1" (off by default).
-  Existing positions keep their SL; SLs are never widened for news.
+- Policy (approved): no new entries **30 min before to 30 min after** high-impact events, **60/60 for
+  FOMC, NFP and CPI**. Existing positions are **not** closed for news; normal risk and SL rules
+  continue. SLs are never widened for news.
 - **The Strategy Tester has no calendar data** (MQL5 calendar functions don't work there).
   So a `TITAN_CalendarExport.mq5` script exports history to `Common\Files\TITAN\calendar\*.csv`
   with a checksum, and the EA in tester mode reads that file. Backtests record which calendar file
   they used.
 - FTMO Swing accounts have no news-trading restriction; this is TITAN's own risk policy.
 
-**Safe fallback** (calendar unavailable, empty for the coming week, or last successful sync older
-than `max_staleness_hours`, default 12): **no new entries** (fail closed). Optional alternative
-fallback for Omar to choose: block fixed daily windows around 08:30 and 14:00 New York time on
-weekdays instead of blocking everything.
+**Safe fallback (approved): fail closed.** No new entries if the calendar is unavailable, stale
+(last successful sync older than `max_staleness_hours`, default 12), incomplete (no USD events found
+for the next 5 trading days, or a scheduled tier-1 event missing its time), or can't be verified
+(export file checksum mismatch in tester).
 
-**Acceptance**: unit tests for window logic incl. DST and overlapping events; exported vs live
-calendar comparison for a sample month; stale/missing calendar → NO TRADE proven in tester; each
-blocked signal logged with the event that blocked it.
+**Acceptance tests**
+- A2.1 Window logic: 30/30 ordinary, 60/60 FOMC/NFP/CPI, overlapping events, DST changes in New York and server time.
+- A2.2 Unavailable, stale, incomplete and checksum-mismatched calendar → NO TRADE (tester).
+- A2.3 Open position during a news window → not closed by the calendar module; SL unchanged.
+- A2.4 Exported vs live calendar match for a sample month.
+- A2.5 Each blocked signal logged with the event (or the fallback reason) that blocked it.
 
 ## R3 — Strategy health monitoring and automatic suspension
 
@@ -70,17 +83,33 @@ blocked signal logged with the event that blocked it.
 - Per strategy version, after every closed trade: rolling expectancy (R) over last N trades,
   consecutive losses, drawdown in R, profit factor, and position of these values inside that
   strategy's **Monte Carlo band from its approved backtest** (5th–95th percentile).
-- Pre-registered suspension rules (proposal, frozen once approved): suspend if drawdown in R
-  exceeds the Monte Carlo 95th percentile, **or** consecutive losses exceed the 99th percentile,
-  **or** rolling 30-trade expectancy < 0 with p < 0.10 versus the backtest expectancy.
 - Suspension is written to MQL5 persistent state (the EA enforces it even if Python is down) and to
-  the DB. Python computes; the EA obeys a suspension immediately but **only Omar's recorded
-  approval after a passed retest** can lift it (stages 2–5 of the approval pipeline on fresh data).
-- Suspension can only be *added* by automation; removal needs a human.
+  the DB. Suspension can only be *added* by automation.
+- **Reactivation (approved):** only after a successful retest (stages 2–5 of the approval pipeline
+  on data not used before) **and** Omar's explicit approval record. Python can never reactivate a
+  strategy; the EA refuses reactivation without Omar's approval record.
 
-**Acceptance**: synthetic trade sequences that do / don't breach each rule; suspension survives
-restart; a suspended strategy's signals are rejected and logged; reactivation without approval
-record fails.
+**Exact thresholds (documented for approval; config `strategy_health.active = false` until Omar
+approves them).** Evaluated after each closed trade, per strategy version, once it has at least
+**20 live/demo trades** (before that only rule S4 applies):
+
+| Rule | Condition → suspend | Reference values |
+|---|---|---|
+| S1 Drawdown | Current drawdown in R (peak-to-trough of cumulative R) > the **95th percentile** of max drawdown from the strategy's approved Monte Carlo run (scaled to the same number of trades) | MC run stored with the approved version (R7) |
+| S2 Losing streak | Current consecutive losses > the **99th percentile** of max losing streak in that Monte Carlo run | same |
+| S3 Expectancy decay | Over the last **30** trades: mean R < 0 **and** one-sided Welch t-test against the backtest OOS expectancy gives **p < 0.10** | OOS expectancy and SD from approved backtest |
+| S4 Hard loss cap | Strategy's cumulative loss since activation > **3.0 R** before it has 20 trades, or > **8.0 R** at any time | fixed |
+| S5 Execution | Strategy's average slippage over the last 20 trades > **2×** the cost model's assumption | cost model of the approved version |
+| S6 Drift | R4 drift status **RED** for the strategy | R4 |
+
+Any single rule triggers suspension. Thresholds are frozen once approved and can only be changed by
+Omar, recorded in DECISIONS.md.
+
+**Acceptance tests**
+- A3.1 Synthetic trade sequences that breach and don't breach each of S1–S6 (boundary values included).
+- A3.2 Suspension survives EA and terminal restart; signals of a suspended strategy are rejected and logged.
+- A3.3 Reactivation attempt from Python, or without Omar's approval record, or without a passed retest → refused.
+- A3.4 With `active: false`, rules are evaluated and logged ("would suspend") but don't suspend.
 
 ## R4 — Performance drift detection
 
@@ -123,16 +152,20 @@ real slippage and latency calibrates the defaults.
   Compare broker positions/orders (TITAN magic range only) + deal history since last state save
   with the saved state:
   - matched → resume;
-  - broker position unknown to state → adopt only if magic maps to a strategy and SL is present;
-    otherwise ensure SL, lock out, alert;
+  - broker position not in TITAN's state/journal → **ownership unverified: not closed, not modified,
+    not adopted**; critical alert + entry lockout until Omar resolves it;
   - state position closed at broker → fetch closing deal, record outcome;
-  - duplicate (two positions for one intent) → close the newer one, lock out, alert;
-  - pending order without intent → cancel.
+  - duplicate (two journaled positions for one intent) → close the newer one, lock out, alert;
+  - TITAN-owned pending order without an active intent → cancel; unverified pending order → leave, alert, lock out.
 - Python reconciles DB records with broker deal history (via `MetaTrader5` package) and with the
   EA's journal; discrepancies → R10 report.
 
-**Acceptance**: tester/demo crash tests (kill terminal mid-trade, restart) for each case above;
-no duplicate order after reconnect; state file corruption → lockout (not silent reset).
+**Acceptance tests**
+- A6.1 Crash tests (terminal killed mid-trade, then restart) for each case above, in tester where possible and on demo.
+- A6.2 Disconnection during order send → after reconnect, no duplicate order; outcome determined from deal history.
+- A6.3 Unverified position present at startup → untouched, alert, entry lockout.
+- A6.4 State file corrupted or missing → lockout (never a silent reset).
+- A6.5 Partial failure: one of two closes fails during recovery → retried, alert, lockout remains.
 
 ## R7 — Version control and rollback
 
@@ -171,19 +204,51 @@ outputs committed to `docs/test-runs/`.
 
 ## R9 — Emergency kill switch and persistent lockouts
 
-**Design** (MQL5)
-- Manual kill: EA input, terminal global variable `TITAN.KILL`, or a signed request file from the
-  dashboard. Modes: `HALT` (no new entries, cancel pending) and `HALT_FLATTEN` (also close TITAN
-  positions).
-- Automatic lockouts (persisted in global variables + state file, survive restart): guardian
-  stop levels, Sentinel hard breach, SL verification failure, repeated rejections, reconciliation
-  mismatch, state/DB corruption, calendar fallback (temporary), strategy suspension (per strategy).
-- Reset: manual only (input + reason), logged with time and reason; temporary execution lockouts
-  expire as defined in R5.
-- Both EAs check the kill state on every cycle; Sentinel enforces it even if the main EA doesn't.
+**Design** (MQL5), modes approved by Omar:
 
-**Acceptance**: each trigger → lockout in tester; lockout persists across EA and terminal restart;
-no new order possible while locked (tested by attempting); reset requires the manual path.
+| Mode | Effect |
+|---|---|
+| `KILL` (manual kill switch) | Block all new entries, cancel TITAN-owned pending orders, **close all TITAN-owned positions** |
+| `ENTRY_BLOCK` (emergency entry block) | Block new entries only; existing TITAN positions keep their normal management |
+
+- Triggers: EA input, terminal global variable `TITAN.KILL` / `TITAN.ENTRY_BLOCK`, or a request
+  file from the dashboard (validated by the EA).
+- Automatic lockouts use `ENTRY_BLOCK` semantics (plus Sentinel closes only on hard breaches):
+  guardian stop levels, SL verification failure, repeated rejections, reconciliation mismatch,
+  unverified ownership, state/DB corruption, calendar fallback (temporary), strategy suspension
+  (per strategy).
+- Persistence: global variables **and** state file, so the kill and lockouts survive EA, terminal
+  and PC restarts. If either says "killed", TITAN treats itself as killed.
+- `KILL` close failures: retried with backoff; alert per failure; the kill state stays on until every
+  TITAN-owned position is confirmed closed.
+- Reset: manual only, with a logged reason. Temporary execution lockouts expire as defined in R5.
+- Only positively identified TITAN-owned positions/orders are closed or cancelled.
+
+**Acceptance tests**
+- A9.1 `KILL` with TITAN positions, a manual trade, a foreign-EA position and an unverified TITAN-magic position → only journaled TITAN positions closed and TITAN pending orders cancelled; others untouched.
+- A9.2 `ENTRY_BLOCK` → no new order possible (tested by attempting); open positions still managed (SL/TP/trailing).
+- A9.3 Kill/lockout persists across EA reload, terminal restart, and with one of the two persistence stores deleted.
+- A9.4 Close fails (simulated rejection / disconnect) → retry, alert, kill stays active; succeeds after reconnect.
+- A9.5 Reset only through the manual path, with reason logged.
+
+## Notifications (R1, R3, R5, R6, R9)
+
+- Channels (approved): **MT5 push notifications (`SendNotification`) and email (`SendMail`)**. Both
+  need settings in the terminal (MetaQuotes ID; SMTP) on Omar's PC. Neither works in the Strategy
+  Tester, so tests use a recording stub plus one manual live check on demo.
+- Alert types: emergency shutdown, risk violation, execution failure, strategy suspension,
+  disconnection, recovery failure (plus ownership-unverified, which counts as a recovery failure).
+- Duplicate protection: alert key = type + subject (e.g. strategy id, ticket); same key suppressed for a
+  cooldown (default 15 min); suppressed count included in the next send; severity increases always
+  send. The MT5 terminal also rate-limits notifications; de-duplication keeps TITAN under that limit.
+- A failed send (e.g. no internet) is logged and retried; Python sentinel sends a second copy by
+  email if the EA can't.
+
+**Acceptance tests**
+- AN.1 Each alert type produced by its trigger (stub records it).
+- AN.2 Same alert repeated within cooldown → one send + suppressed count; severity increase → sent.
+- AN.3 Send failure → logged and retried, trading safety unaffected.
+- AN.4 Manual demo check: one push and one email actually received by Omar.
 
 ## R10 — Independent expected-vs-actual reporting
 
@@ -249,13 +314,7 @@ Phase 1 foundation (health, bridge, DB, logging)  ── done, awaiting compile 
 | 9 | Dashboard & monitoring | **R10** reporting, **R4** drift detection; dashboard shows R1–R10 states and sends kill/disable requests |
 | 10 | Integration | full R8 tester suite + crash/recovery drills on demo |
 
-## Decisions needed from Omar
+## Decisions (resolved 2026-12-14)
 
-1. Kill switch default mode: `HALT` (stop new trades, cancel pending, keep positions with their SLs) or
-   `HALT_FLATTEN` (also close everything)? Recommendation: `HALT` for manual use; Sentinel uses
-   flatten only on hard breaches.
-2. Calendar fallback: fail closed (no new entries until data is back, recommended) or fixed New York
-   time windows?
-3. News windows: 30/30 minutes for high-impact, 60/60 for tier-1. OK?
-4. Alert channel: MT5 push notifications, email, or both?
-5. Strategy suspension rules in R3: approve as pre-registered criteria?
+See `docs/DECISIONS.md`. Still open: Omar's approval of the exact R3 thresholds above before
+`strategy_health.active` can be set to `true`.
