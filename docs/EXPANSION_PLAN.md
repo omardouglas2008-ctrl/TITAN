@@ -281,6 +281,110 @@ outputs committed to `docs/test-runs/`.
 **Acceptance**: fixtures with known mismatches are all reported; a trade with no decision record is
 flagged as critical; report generation works when the EA is offline.
 
+## R11 — Multi-AI advisory architecture (PROPOSED 2026-12-15, awaiting Omar's approval)
+
+Requested by Omar on 2026-12-15. **Design only; nothing is implemented until Omar approves.** Live
+trading stays disabled.
+
+**Three independent perspectives**
+
+| Perspective | Role | Where it runs | Authority |
+|---|---|---|---|
+| TITAN (MQL5 + Python Brain) | Analyses XAUUSD, evaluates the 7 strategies, proposes trades, records reasoning and market state, keeps the trade history | EA + Python | Proposes; the MQL5 Risk Guardian decides what may execute |
+| Claude (Anthropic API) | The existing 4-agent panel: reviews proposals, analyses conditions, challenges assumptions, finds risks, recommends improvements | Python, Anthropic API | Advisory; can only block (NO TRADE), never place, resize up or approve past the Guardian |
+| ChatGPT (OpenAI API) | Independent reviewer of the same evidence; challenges Claude's conclusions; finds overlooked risks; evaluates strategy performance; recommends research | Python, OpenAI API | Advisory; same limits as Claude |
+
+"ChatGPT" here means **OpenAI's API**, called by TITAN's Python service. A ChatGPT chat session or
+ChatGPT subscription isn't connected to TITAN and isn't used; API usage is billed separately from
+any ChatGPT plan.
+
+**Flow per proposed trade**
+```
+EA proposal file ─► Python builds ONE advisory packet (frozen, hashed)
+                      ├─► Claude panel (Researcher → Skeptic → Execution Reviewer → Judge) ─► verdict C
+                      └─► OpenAI reviewer (independent, sees the packet only)                 ─► verdict O
+                    round 2 (optional, config): OpenAI critiques verdict C; Claude Skeptic critiques verdict O
+                    ─► deterministic combiner (rules below) ─► verdict file ─► EA
+EA: Risk Guardian re-check with fresh prices ─► execute or reject. Guardian never reads AI confidence.
+```
+Round 1 runs in parallel inside the existing 90-second proposal TTL. Neither AI sees the other's
+round-1 answer, so they can't anchor on each other. Round 2 is recorded as critique; it never changes
+a round-1 verdict and nobody is asked to agree.
+
+**Advisory packet (one schema, both advisers)** — every field is `{value, source, as_of_utc, age_s, stale}`:
+- XAUUSD bid, ask, spread (points and vs rolling median), last tick time (S1 FTMO MT5);
+- recent bars D1/H4/H1/M15 (S1) and volatility (ATR, realised vol percentile);
+- regime label, confidence and features (TITAN regime detector);
+- the proposal: strategy id + version, direction, entry, SL, TP, R:R, risk %, lot size, reasoning text;
+- open positions and combined open risk (TITAN state, broker-verified);
+- calendar events in the next/last 24 h with impact (S9 MT5 calendar);
+- strategy performance: Brain evidence for this strategy and regime (n, mean R, lower bound, drift status);
+- the 10 most comparable past trades (same strategy, regime, session) with outcomes;
+- `missing_or_stale`: list of fields that are absent or older than their limit.
+Never included: TradingView data (policy), account login, server name, passwords, API keys.
+Balance and equity are sent as % of initial, not account identifiers.
+
+**Verdict schema (both advisers, strict JSON, validated)**
+`recommendation: BUY | SELL | NO_TRADE` · `confidence: 0-1` · `evidence: [{claim, packet_fields[]}]`
+(every claim must cite packet fields that exist) · `risks[]` · `improvements[]` ·
+`invalidation_conditions[]` · `missing_or_stale_data[]` · `model_id`, `prompt_version`, `latency_ms`,
+`cost_usd`. Invalid, late or uncited output = **UNAVAILABLE**, never a pass.
+
+**Decision rules (deterministic, Python combiner, then MQL5)**
+1. The Risk Guardian checks first and last. No AI output, vote or combination can override it, raise
+   risk, change limits or enable a strategy.
+2. AI can only make TITAN stricter: a verdict can block a trade, never create one, flip its direction
+   or enlarge it. A BUY/SELL recommendation opposite to the proposal counts as NO_TRADE plus a recorded
+   disagreement.
+3. No majority vote. Combination is "all required advisers must allow".
+4. Every disagreement (direction, NO_TRADE vs allow, confidence gap > 0.3, conflicting risk claims) is
+   written to `advisory_disagreements` with both verdicts and the packet hash.
+5. Missing or stale packet data is listed in the packet and in each verdict; if a required field is
+   stale the combiner returns NO TRADE before calling any AI (saves cost, fails closed).
+6. AI failure never touches account protection: the Guardian, Sentinel, kill switch and SL management
+   run in MQL5 without Python (unchanged from R1/R9).
+7. Research-mode outputs from either AI (improvements, new ideas) become proposals only (R7 registry,
+   8-stage validation, Omar's approval).
+
+**Gating mode (decision for Omar)** — `advisory.openai.mode`:
+- `SHADOW` (proposed start): OpenAI reviews every proposal and everything is recorded, but its verdict
+  doesn't gate entries. After ≥ 100 reviewed proposals, a report compares vetoed-vs-taken outcomes and
+  calibration (Brier score) for both advisers, and Omar decides.
+- `REQUIRED`: OpenAI must allow too; if it's unavailable, NO TRADE (consistent with D4 fail-closed, but
+  every OpenAI outage then stops new entries).
+The Claude panel stays REQUIRED as already approved (D4).
+
+**OpenAI integration (checked 2026-12-15)**
+| Item | Finding / design |
+|---|---|
+| Access | OpenAI API key from a dedicated OpenAI project, stored in environment/OS keyring like the Anthropic key; never in repo, config or logs |
+| Endpoint | Responses API with JSON-schema structured output; model ID is a config value checked at integration |
+| Data use | API data isn't used for training by default; abuse-monitoring logs kept up to 30 days; zero data retention needs OpenAI's approval and excludes Batches/Files ([your data](https://developers.openai.com/api/docs/guides/your-data)) |
+| Rate limits | RPM/TPM/RPD/TPD per model; tiers by credit purchased: Build ($5 bought, $500/month cap), Launch ($100, $5,000/month); HTTP 429 `rate_limit_exceeded` → retry once within TTL, else UNAVAILABLE; billing 429s aren't retried ([rate limits](https://developers.openai.com/api/docs/guides/rate-limits)) |
+| Availability | Timeout per call inside the 90 s TTL; circuit breaker after 3 consecutive failures (15 min); status shown on dashboard; alert on breaker open |
+| Security | Packet content is data, not instructions (prompt-injection guard in system prompt and schema); outbound calls only to the two API hosts; spend cap set in the OpenAI project and enforced again in TITAN config (`advisory.monthly_budget_usd`) |
+| FTMO data | Packets contain FTMO-derived prices sent to two AI providers. FTMO's terms on sharing market data with third-party services are to be checked before Phase 7 (same open item as S1 export) |
+
+**Estimated costs** (per proposal, packet ~15k input tokens, ~1.5k output per adviser call)
+| Item | Estimate |
+|---|---|
+| Claude panel, 4 calls on Claude Opus 5.5 ($4 / $20 per M tokens) | ~$0.40 |
+| OpenAI round 1 + round 2 on a flagship model (third-party listing: $8 / $40 per M; [benchlm](https://benchlm.ai/openai/api-pricing), verify at purchase) | ~$0.36; ~$0.09 on a $2 / $10 mid-tier model |
+| At ~2 proposals per trading day (~44/month) | Claude ~$18 + OpenAI ~$4-16 ≈ **$22-34/month** |
+| Research mode (weekly reviews, batch API at 50% off) | ~$5-10/month per provider |
+
+**Acceptance tests (before R11 can be called working)**
+- A11.1 Packet: every field carries source and timestamps; a stale or missing required field → NO TRADE before any AI call; TradingView-sourced or identifier fields rejected by schema.
+- A11.2 Independence: round-1 prompts for each adviser contain no output of the other (checked by hash).
+- A11.3 Verdict validation: invalid JSON, missing fields, uncited claims, claims citing absent fields, late reply → UNAVAILABLE.
+- A11.4 Stricter-only: for every combination of verdicts (BUY/SELL/NO_TRADE/UNAVAILABLE × 2 advisers × 2 modes) the combiner never allows a trade the Guardian or a required adviser blocks, never changes direction or size; table-driven test.
+- A11.5 Disagreement log: every disagreement type is recorded with both verdicts and the packet hash.
+- A11.6 Failure isolation: OpenAI down, Anthropic down, both down, Python killed → Guardian, Sentinel, kill switch and SL management keep working (tester + demo drill); entries follow the mode rules.
+- A11.7 No authority: the advisory package can't import order, risk-limit or strategy-activation code; the EA ignores any AI field except the final combined verdict.
+- A11.8 Budget and rate limits: monthly cap reached → advisers UNAVAILABLE (alert), 429 handling, circuit breaker.
+- A11.9 Secrets: API keys never appear in logs, packets, DB or the repo (scan test).
+- A11.10 Shadow report: calibration and vetoed-vs-taken outcome report reproducible from the DB.
+
 ---
 
 ## Dependencies
@@ -304,6 +408,12 @@ Phase 1 foundation (health, bridge, DB, logging)  ── done, awaiting compile 
    │
    └─► Phase 8 execution ─► R5 post-fill checks, R6 recovery, expected-trade journal ─► R10 reporting
                                                                                        └─► R4 (demo/live side)
+
+R11 multi-AI advisory (proposed):
+   Phase 2 Guardian + R9 (protection must not depend on AI) ─┐
+   Phase 3 regime + R2 calendar (packet fields)              ├─► Phase 7 AI layer: packet, Claude panel,
+   Brain evidence (PR #4) + Phase 9 DB (comparable trades)   │    OpenAI reviewer, combiner ─► R10 shadow report
+   R7 registry (model + prompt versions)                     ─┘
 ```
 
 **External dependencies**
@@ -313,6 +423,7 @@ Phase 1 foundation (health, bridge, DB, logging)  ── done, awaiting compile 
 3. `MetaTrader5` Python package on the PC for broker deal history (R6, R10).
 4. An alert channel for R1/R5/R9: MT5 push notifications (`SendNotification`, needs MetaQuotes ID in
    terminal settings), email (`SendMail`, needs SMTP settings) or both — Omar to choose.
+5. (R11) OpenAI API account with a dedicated project key, spend cap and credit; Anthropic API key (already planned).
 
 ## Updated phase plan
 
@@ -325,9 +436,9 @@ Phase 1 foundation (health, bridge, DB, logging)  ── done, awaiting compile 
 | 4 | Strategy modules | tester tests per strategy (R8) |
 | 5 | Backtesting | **R7** version/experiment registry and rollback; Monte Carlo bands stored for R3 |
 | 6 | Strategy competition | **R3** strategy health & suspension |
-| 7 | AI agents | model versions recorded (R7) |
+| 7 | AI agents | model versions recorded (R7); **R11** advisory packet, OpenAI reviewer (SHADOW), combiner, disagreement log (if approved) |
 | 8 | Execution | **R5** post-fill checks, **R6** recovery & reconciliation, expected-trade journal |
-| 9 | Dashboard & monitoring | **R10** reporting, **R4** drift detection; dashboard shows R1–R10 states and sends kill/disable requests |
+| 9 | Dashboard & monitoring | **R10** reporting incl. R11 shadow/calibration report, **R4** drift detection; dashboard shows R1–R10 states and sends kill/disable requests |
 | 10 | Integration | full R8 tester suite + crash/recovery drills on demo |
 
 ## Decisions (resolved 2026-12-14)
