@@ -46,6 +46,7 @@ def main(argv: list[str] | None = None) -> int:
         account = mt5.account()
         symbol = mt5.find_gold_symbol(args.symbol)
         spec = mt5.symbol_spec(symbol)
+        mt5.assess_symbol(spec, account.currency)   # logs exact spec + ACCEPTED/REJECTED reasons
         tick = mt5.last_tick(symbol)
         now_ms = int(time.time() * 1000)
         offset_s = estimate_server_utc_offset_s(tick.time_msc, now_ms)
@@ -84,6 +85,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Balance: {account.balance:.2f}  Equity: {account.equity:.2f}")
     if spec is not None:
         print("XAUUSD spec:", json.dumps(asdict(spec), indent=2))
+        spec_problems = spec.problems(account.currency if account else None)
+        print(f"Symbol verdict: {'REJECTED' if spec_problems else 'ACCEPTED'}"
+              + (f" ({'; '.join(spec_problems)})" if spec_problems else ""))
+        if spec.usd_base_explicit:
+            print(f"NOTE: {spec.name} reports base currency USD instead of XAU; accepted only "
+                  "because it was named with --symbol (decision 2026-12-15).")
     if tick is not None:
         print(f"Last tick (server clock): {datetime.fromtimestamp(tick.time_msc / 1000, timezone.utc):%Y-%m-%d %H:%M:%S.%f}")
         print(f"PC clock (UTC):           {datetime.fromtimestamp(now_ms / 1000, timezone.utc):%Y-%m-%d %H:%M:%S.%f}")

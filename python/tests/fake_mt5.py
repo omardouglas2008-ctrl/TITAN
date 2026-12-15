@@ -8,7 +8,8 @@ from types import SimpleNamespace
 GOLD = dict(digits=2, point=0.01, trade_tick_size=0.01, trade_tick_value=1.0,
             trade_tick_value_loss=1.0, trade_contract_size=100.0, volume_min=0.01,
             volume_step=0.01, volume_max=50.0, trade_stops_level=0, trade_freeze_level=0,
-            filling_mode=2, currency_base="XAU", currency_profit="USD")
+            filling_mode=2, currency_base="XAU", currency_profit="USD", currency_margin="XAU",
+            trade_calc_mode=2, description="Gold vs US Dollar", path="Metals\\XAUUSD")
 
 
 class FakeMT5:

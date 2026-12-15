@@ -308,3 +308,128 @@ def test_detect_exit_code_zero_when_everything_read(monkeypatch, tmp_path):
     monkeypatch.setattr(detect, "MT5Connector", lambda: MT5Connector(FakeMT5(tick_time_msc=fresh)))
     monkeypatch.setattr(detect, "REPO", tmp_path)
     assert detect.main(["--config", str(CFG_PATH), "--db", str(tmp_path / "t.db")]) == 0
+
+
+# ---------- XAUUSD.sim style symbols (decision 2026-12-15: only when named explicitly) ----------
+
+# Shape of OANDA-Demo-1 "XAUUSD.sim" as seen on Omar's FTMO trial terminal (2026-12-15).
+SIM_SPEC = {"description": "Simulated Trading - Rolling Gold", "path": "Sim\\Metals\\XAUUSD.sim",
+            "currency_margin": "USD", "trade_calc_mode": 2}
+SIM = dict(symbols=("XAUUSD.sim", "US100.sim"), symbol_currencies={"XAUUSD.sim": ("USD", "USD"),
+                                                                   "US100.sim": ("USD", "USD")},
+           spec_overrides=SIM_SPEC)
+
+
+def sim(**over):
+    kw = dict(SIM)
+    kw["spec_overrides"] = dict(SIM_SPEC, **over)
+    c = conn(**kw)
+    c.find_gold_symbol("XAUUSD.sim")
+    return c
+
+
+def test_usd_base_gold_never_auto_detected():
+    with pytest.raises(MT5Unavailable, match="no XAUUSD"):
+        conn(**SIM).find_gold_symbol()
+
+
+def test_usd_base_gold_accepted_when_named_and_still_validated():
+    c = conn(**SIM)
+    assert c.find_gold_symbol("XAUUSD.sim") == "XAUUSD.sim"
+    s = c.validated_symbol_spec("XAUUSD.sim", "USD")
+    assert s.usd_base_explicit and s.currency_base == "USD"
+    # tick value cross-check still applies
+    c2 = sim(trade_tick_value=10.0)
+    with pytest.raises(MT5Unavailable, match="contract_size x tick_size"):
+        c2.validated_symbol_spec("XAUUSD.sim", "USD")
+
+
+def test_usd_base_exception_is_narrow():
+    c = conn(**SIM)
+    with pytest.raises(MT5Unavailable):
+        c.find_gold_symbol("US100.sim")                     # not gold-named
+    with pytest.raises(MT5Unavailable, match="not XAU/USD"):
+        conn(**SIM).symbol_spec("XAUUSD.sim")               # not named via find_gold_symbol
+    eur = conn(symbols=("XAUUSD.sim",), symbol_currencies={"XAUUSD.sim": ("USD", "EUR")})
+    with pytest.raises(MT5Unavailable):
+        eur.find_gold_symbol("XAUUSD.sim")                  # profit currency must be USD
+
+
+def test_valid_xauusd_sim_accepted_and_logged(caplog):
+    caplog.set_level("INFO", logger="titan.data.mt5")
+    s = sim().validated_symbol_spec("XAUUSD.sim", "USD")
+    assert (s.contract_size, s.tick_size, s.tick_value, s.digits) == (100.0, 0.01, 1.0, 2)
+    assert s.calc_mode == 2 and s.currency_margin == "USD" and s.usd_base_explicit
+    rec = [r for r in caplog.records if "ACCEPTED" in r.getMessage()][-1]
+    assert rec.data["basis"].startswith("explicit name") and rec.data["spec"]["name"] == "XAUUSD.sim"
+    assert any("compatibility exception" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize("over,msg", [
+    ({"trade_contract_size": 1.0}, "is not 100 oz"),
+    ({"trade_contract_size": 1.0, "trade_tick_value": 0.01, "trade_tick_value_loss": 0.01},
+     "is not 100 oz"),                                         # self-consistent but not 100 oz
+    ({"trade_tick_size": 0.05}, "contract_size x tick_size"),
+    ({"digits": 3}, "inconsistent with digits"),
+    ({"volume_step": 0.03}, "not a multiple of volume_step"),
+    ({"volume_max": 0.0}, "volume_max"),
+    ({"trade_calc_mode": 1}, "unsupported calculation mode"),  # FUTURES
+    ({"trade_calc_mode": 32}, "unsupported calculation mode"), # exchange stocks
+    ({"currency_margin": "EUR"}, "neither XAU nor USD"),
+    ({"description": "Simulated Trading - Rolling Index", "path": "Sim\\Indices\\X"},
+     "don't identify the symbol as gold"),
+])
+def test_xauusd_sim_bad_specs_rejected_and_logged(over, msg, caplog):
+    caplog.set_level("INFO", logger="titan.data.mt5")
+    with pytest.raises(MT5Unavailable, match=re.escape(msg)):
+        sim(**over).validated_symbol_spec("XAUUSD.sim", "USD")
+    rec = [r for r in caplog.records if "REJECTED" in r.getMessage()][-1]
+    assert any(msg in reason for reason in rec.data["reasons"])
+
+
+@pytest.mark.parametrize("over,msg", [
+    ({"trade_tick_value": None}, "incomplete"),
+    ({"trade_tick_value_loss": None}, "incomplete"),
+    ({"trade_tick_value": 0.0}, "tick_value"),
+    ({"trade_tick_value": float("nan")}, "tick_value"),
+    ({"trade_calc_mode": None}, "calculation mode not reported"),
+    ({"currency_margin": ""}, "margin currency not reported"),
+])
+def test_xauusd_sim_missing_values_fail_closed(over, msg):
+    with pytest.raises(MT5Unavailable, match=msg):
+        sim(**over).validated_symbol_spec("XAUUSD.sim", "USD")
+
+
+def test_missing_values_also_block_health():
+    raw = json.loads(CFG_PATH.read_text(encoding="utf-8"))
+    raw["account"]["expected_server"], raw["account"]["expected_login"] = "FTMO-Demo", 123456
+    c = sim(trade_calc_mode=None)
+    rep = evaluate_health(cfg=parse_risk_config(raw), terminal_connected=True, account=c.account(),
+                          spec=c.symbol_spec("XAUUSD.sim"), tick=c.last_tick("XAUUSD.sim"),
+                          now_ms=T0 + 1000, db_ok=True, server_utc_offset_s=0)
+    assert rep.state is HealthState.BLOCKED and rep.checks["symbol_spec"] is False
+
+
+def test_sim_symbols_ambiguity_and_no_name_similarity():
+    two = dict(SIM, symbols=("XAUUSD.sim", "XAUUSD.sim2"),
+               symbol_currencies={"XAUUSD.sim": ("USD", "USD"), "XAUUSD.sim2": ("USD", "USD")})
+    with pytest.raises(MT5Unavailable):
+        conn(**two).find_gold_symbol()              # never auto-picked, even if only lookalikes
+    c = conn(**two)
+    assert c.find_gold_symbol("XAUUSD.sim") == "XAUUSD.sim"
+    with pytest.raises(MT5Unavailable, match="not XAU/USD"):
+        c.symbol_spec("XAUUSD.sim2")                # the exception covers only the named symbol
+    # A standard XAU/USD symbol next to a .sim one: auto-detect takes only the standard one.
+    mixed = dict(SIM, symbols=("XAUUSD", "XAUUSD.sim"),
+                 symbol_currencies={"XAUUSD.sim": ("USD", "USD")}, spec_overrides={})
+    assert conn(**mixed).find_gold_symbol() == "XAUUSD"
+    # Lookalike names that aren't XAUUSD-named can't use the exception.
+    for name in ("GOLD.sim", "XAUEUR.sim", "XAU.sim"):
+        alt = dict(SIM, symbols=(name,), symbol_currencies={name: ("USD", "USD")})
+        with pytest.raises(MT5Unavailable):
+            conn(**alt).find_gold_symbol(name)
+
+
+def test_standard_symbol_missing_calc_mode_also_fails_closed():
+    with pytest.raises(MT5Unavailable, match="calculation mode not reported"):
+        conn(spec_overrides={"trade_calc_mode": None}).validated_symbol_spec("XAUUSD", "USD")

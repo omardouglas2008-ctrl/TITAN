@@ -104,3 +104,22 @@ reserve target **$773.75 USD** (incl. 25% buffer). This is *not* Omar's confirme
 (`challenge_fee_status = PROVISIONAL`). Before buying, Omar provides the actual checkout amount;
 the config is then updated to that amount and the status set to `CONFIRMED`. The fee stays a
 config value, never hard-coded.
+
+## 2026-12-15 — XAUUSD.sim compatibility exception (Omar)
+
+Omar's FTMO 10k Swing free trial runs on **OANDA-Demo-1** in the OANDA MT5 terminal (with
+NasdaqDay attached; never touched). Gold there is `XAUUSD.sim` ("Simulated Trading - Rolling
+Gold"), which reports base **and** profit currency USD instead of XAU/USD.
+Omar chose: accept it **only when explicitly configured** — a compatibility exception, not a
+weakening of validation.
+
+| Rule | Where enforced |
+|---|---|
+| Auto-detection never selects a USD/USD symbol; only an explicit `--symbol` / configured name can | `MT5Connector.find_gold_symbol` |
+| The name must be XAUUSD + suffix (no `GOLD.sim`, `XAUEUR.sim`, …); profit currency must be USD | `_usd_base_gold` |
+| The exception covers only the named symbol | `_usd_base_allowed` |
+| Broker description/path must say gold/XAU; contract size must be exactly 100 oz | `SymbolSpec.problems` |
+| All standard checks still apply: tick size/value (= contract × tick size), digits/point, volume min/step/max, trade mode, profit currency USD, **calculation mode** (FOREX/CFD/CFDLEVERAGE/FOREX_NO_LEVERAGE only), **margin currency** (XAU or USD) | `SymbolSpec.problems` (applies to every symbol, not only .sim) |
+| Any missing/inconsistent value → rejected, health BLOCKED | `validated_symbol_spec`, `evaluate_health` |
+| Exact spec + ACCEPTED/REJECTED + reasons logged | `MT5Connector.assess_symbol` (logger `titan.data.mt5`) |
+| Live trading stays disabled | config |

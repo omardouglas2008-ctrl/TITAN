@@ -62,6 +62,15 @@ Corrective PR fixes this and the defects below.
   vs PC UTC 19:03:54.902 → **confirms tick times are in server clock** (D5); estimated offset +2.00 h.
   Health BLOCKED only because server/login aren't confirmed (expected).
 
+### Added 2026-12-15 (after the FTMO-trial check)
+| # | Defect / decision | Fix |
+|---|---|---|
+| D10 | `titan.detect` exited 0 when only the account was read (symbol missing) | exit 2 unless account, spec and tick were all read |
+| D11 | Calculation mode and margin currency weren't validated | `SymbolSpec.problems` requires a supported calc mode and margin currency XAU/USD; missing = rejected |
+| E1 | `XAUUSD.sim` (USD/USD) on OANDA-Demo-1 | Omar's decision: explicit-name-only exception with gold identity + 100 oz checks (see DECISIONS.md) |
+
+Python suite after these changes: **198 passed** (Linux container).
+
 ## Not tested / unresolved
 - **No FTMO MetaTrader 5 is installed on Omar's PC** (found: generic MetaQuotes, OANDA, STARTRADER). Compile and unit tests ran in the generic terminal on a MetaQuotes demo; FTMO server/login/spec detection hasn't happened.
 - Python connector verified only against a MetaQuotes demo; FTMO server/login, FTMO's XAUUSD spec and FTMO's server UTC offset (and its DST rule) still need `titan.detect` on the FTMO terminal.

@@ -6,6 +6,11 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 
+# SYMBOL_TRADE_CALC_MODE values TITAN can size with: FOREX, CFD, CFDLEVERAGE, FOREX_NO_LEVERAGE.
+SUPPORTED_CALC_MODES = frozenset({0, 2, 4, 5})
+GOLD_CONTRACT_OZ = 100.0
+
+
 class MarginMode(str, Enum):
     """MT5 ACCOUNT_MARGIN_MODE values (0 netting, 1 exchange, 2 hedging)."""
     NETTING = "NETTING"
@@ -62,6 +67,12 @@ class SymbolSpec:
     filling_mode: int
     currency_profit: str
     currency_base: str = ""
+    # True only when Omar named the symbol explicitly and its broker reports base USD (not XAU).
+    usd_base_explicit: bool = False
+    calc_mode: int | None = None       # SYMBOL_TRADE_CALC_MODE; None = not reported = invalid
+    currency_margin: str = ""
+    description: str = ""
+    path: str = ""
 
     def problems(self, account_currency: str | None = None) -> list[str]:
         """Return reasons the spec can't be trusted for sizing (empty list = usable).
@@ -94,10 +105,28 @@ class SymbolSpec:
             out.append("negative stops/freeze level")
         if self.trade_mode == 0:  # SYMBOL_TRADE_MODE_DISABLED
             out.append("trading disabled for symbol")
-        if self.currency_base and self.currency_base.upper() != "XAU":
+        if (self.currency_base and self.currency_base.upper() != "XAU"
+                and not (self.usd_base_explicit and self.currency_base.upper() == "USD")):
             out.append(f"base currency {self.currency_base} is not XAU")
         if self.currency_profit.upper() != "USD":
             out.append(f"profit currency {self.currency_profit} is not USD")
+        if self.calc_mode is None:
+            out.append("calculation mode not reported")
+        elif self.calc_mode not in SUPPORTED_CALC_MODES:
+            out.append(f"unsupported calculation mode {self.calc_mode}")
+        if not self.currency_margin:
+            out.append("margin currency not reported")
+        elif self.currency_margin.upper() not in ("XAU", "USD"):
+            out.append(f"margin currency {self.currency_margin} is neither XAU nor USD")
+        if self.usd_base_explicit:
+            # Compatibility exception (Omar 2026-12-15): base currency doesn't prove it's gold,
+            # so the broker's own description/path must say gold, and the contract must be the
+            # standard 100 troy ounces.
+            text = f"{self.description} {self.path}".lower()
+            if "gold" not in text and "xau" not in text:
+                out.append("description/path don't identify the symbol as gold")
+            if not math.isclose(self.contract_size, GOLD_CONTRACT_OZ):
+                out.append(f"contract_size {self.contract_size} is not {GOLD_CONTRACT_OZ:g} oz")
         if account_currency and account_currency.upper() == self.currency_profit.upper():
             expected = self.contract_size * self.tick_size
             for name in ("tick_value", "tick_value_loss"):

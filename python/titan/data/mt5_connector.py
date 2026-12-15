@@ -22,11 +22,16 @@ measured with the server's UTC offset: see `estimate_server_utc_offset_s` and
 """
 from __future__ import annotations
 
+import logging
 import math
 import re
+from dataclasses import asdict
 from typing import Any
 
 from titan.common.models import AccountSnapshot, MarginMode, SymbolSpec, TickSnapshot
+
+
+log = logging.getLogger("titan.data.mt5")
 
 
 class MT5Unavailable(RuntimeError):
@@ -84,6 +89,9 @@ class MT5Connector:
         self._raw = mt5_module
         self._mt5: _ReadOnlyMT5 | None = _ReadOnlyMT5(mt5_module) if mt5_module is not None else None
         self._initialized = False
+        # Symbols Omar named explicitly whose broker reports base currency USD instead of XAU
+        # (e.g. OANDA/FTMO trial "XAUUSD.sim"). Decision 2026-12-15: accepted only when named.
+        self._usd_base_allowed: set[str] = set()
 
     # ---------- connection ----------
 
@@ -192,18 +200,41 @@ class MT5Connector:
     def find_gold_symbol(self, preferred: str | None = None) -> str:
         """Return the XAUUSD symbol name. Refuses to guess when several candidates exist.
 
-        `preferred` (e.g. from config after Omar confirms it) must be one of the candidates.
+        `preferred` (e.g. from config after Omar confirms it) must be one of the candidates,
+        or (decision 2026-12-15) an XAUUSD-named symbol whose broker reports base currency
+        USD instead of XAU, e.g. "XAUUSD.sim". That exception exists only for an explicit
+        name; auto-detection never picks such a symbol.
         """
         cands = self.gold_candidates()
         if preferred is not None:
-            if preferred not in cands:
-                raise MT5Unavailable(f"configured symbol {preferred!r} not found among {cands}")
-            return preferred
+            if preferred in cands:
+                log.info("gold symbol %s selected (explicit, standard XAU/USD)" % preferred,
+                         extra={"data": {"candidates": cands}})
+                return preferred
+            if self._usd_base_gold(preferred):
+                self._usd_base_allowed.add(preferred)
+                log.warning("gold symbol %s selected under USD-base compatibility exception "
+                            "(explicit name only; spec checks still apply)" % preferred,
+                            extra={"data": {"candidates": cands}})
+                return preferred
+            log.error("configured symbol %r rejected" % preferred, extra={"data": {"candidates": cands}})
+            raise MT5Unavailable(f"configured symbol {preferred!r} not found among {cands}")
         if not cands:
+            log.error("no XAUUSD symbol found")
             raise MT5Unavailable("no XAUUSD symbol found on this terminal")
         if len(cands) > 1:
+            log.error("ambiguous gold symbols", extra={"data": {"candidates": cands}})
             raise AmbiguousSymbol(f"several XAUUSD candidates {cands}; set the symbol explicitly")
+        log.info("gold symbol %s auto-detected" % cands[0], extra={"data": {"candidates": cands}})
         return cands[0]
+
+    def _usd_base_gold(self, name: str) -> bool:
+        if not _GOLD_NAME.match(name):
+            return False
+        syms = self._call("symbols_get")
+        sym = next((x for x in (syms or []) if getattr(x, "name", None) == name), None)
+        return (sym is not None and str(getattr(sym, "currency_base", "")).upper() == "USD"
+                and str(getattr(sym, "currency_profit", "")).upper() == "USD")
 
     def symbol_spec(self, name: str) -> SymbolSpec:
         if not self._call("symbol_select", name, True):
@@ -211,7 +242,10 @@ class MT5Connector:
         s = self._call("symbol_info", name)
         if s is None:
             raise MT5Unavailable(f"symbol_info({name}) unavailable: {self._err()}")
-        if self._is_gold_usd(s) is False:
+        usd_base_ok = (name in self._usd_base_allowed
+                       and str(getattr(s, "currency_base", "")).upper() == "USD"
+                       and str(getattr(s, "currency_profit", "")).upper() == "USD")
+        if self._is_gold_usd(s) is False and not usd_base_ok:
             raise MT5Unavailable(f"{name} is not XAU/USD (base {s.currency_base}, profit {s.currency_profit})")
         try:
             return SymbolSpec(
@@ -223,14 +257,33 @@ class MT5Connector:
                 stops_level=int(s.trade_stops_level), freeze_level=int(s.trade_freeze_level),
                 trade_mode=int(s.trade_mode), filling_mode=int(s.filling_mode),
                 currency_profit=str(s.currency_profit),
-                currency_base=str(getattr(s, "currency_base", "") or ""))
+                currency_base=str(getattr(s, "currency_base", "") or ""),
+                usd_base_explicit=usd_base_ok,
+                calc_mode=(int(s.trade_calc_mode) if getattr(s, "trade_calc_mode", None) is not None
+                           else None),
+                currency_margin=str(getattr(s, "currency_margin", "") or ""),
+                description=str(getattr(s, "description", "") or ""),
+                path=str(getattr(s, "path", "") or ""))
         except (AttributeError, TypeError, ValueError) as exc:
             raise MT5Unavailable(f"symbol_info({name}) incomplete: {exc}") from exc
+
+    @staticmethod
+    def assess_symbol(spec: SymbolSpec, account_currency: str | None = None) -> list[str]:
+        """Validate and log the exact spec with the accept/reject verdict and its reasons."""
+        problems = spec.problems(account_currency)
+        how = ("explicit name, USD-base compatibility exception" if spec.usd_base_explicit
+               else "standard XAU/USD")
+        log.log(logging.WARNING if problems else logging.INFO,
+                "symbol %s %s" % (spec.name, "REJECTED" if problems else "ACCEPTED"),
+                extra={"data": {"symbol": spec.name, "verdict": "REJECTED" if problems else "ACCEPTED",
+                                "basis": how, "reasons": problems, "spec": asdict(spec),
+                                "account_currency": account_currency}})
+        return problems
 
     def validated_symbol_spec(self, name: str, account_currency: str | None = None) -> SymbolSpec:
         """Spec that passed every sanity check, or MT5Unavailable listing the problems."""
         spec = self.symbol_spec(name)
-        problems = spec.problems(account_currency)
+        problems = self.assess_symbol(spec, account_currency)
         if problems:
             raise MT5Unavailable(f"{name} specification invalid: " + "; ".join(problems))
         return spec
