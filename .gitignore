@@ -21,5 +21,4 @@ __pycache__/
 *.pfx
 *credentials*
 *secret*
-!python/tests/**
 .claude/settings.local.json
