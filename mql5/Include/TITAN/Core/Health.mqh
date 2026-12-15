@@ -78,7 +78,7 @@ void TitanEvaluateHealth(const TitanAccount &acc, const TitanSymbolSpec &spec,
                            " but expected " + expected_server + "/" + IntegerToString(expected_login));
      }
 
-   string sp = TitanSpecProblems(spec);
+   string sp = TitanSpecProblems(spec, acc.currency);
    if(StringLen(sp) > 0)
       TitanAddReason(h, "symbol spec invalid: " + sp);
 

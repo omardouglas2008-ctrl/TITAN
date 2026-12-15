@@ -46,6 +46,19 @@ class RiskConfig:
     expected_server: str | None
     expected_login: int | None
     live_trading_enabled: bool
+    # Account identity (Omar confirms against FTMO's credentials; see docs/ACCOUNT_VERIFICATION.md)
+    identity_verified_by: str | None = None
+    identity_source: str | None = None
+    server_utc_offset_s: int | None = None
+    # Instrument identity (decision 2026-12-15: XAUUSD.sim only when explicitly configured)
+    instrument_symbol: str | None = None
+    instrument_allow_usd_base: bool = False
+    instrument_expected_spec: dict | None = None
+
+    @property
+    def account_confirmed(self) -> bool:
+        return (self.expected_server is not None and self.expected_login is not None
+                and self.identity_verified_by is not None)
 
     @property
     def weekend_holding_possible(self) -> bool:
@@ -107,6 +120,12 @@ def parse_risk_config(raw: dict) -> RiskConfig:
             expected_server=raw["account"]["expected_server"],
             expected_login=raw["account"]["expected_login"],
             live_trading_enabled=raw["live_trading_enabled"],
+            identity_verified_by=raw["account"]["identity_verified_by"],
+            identity_source=raw["account"]["identity_source"],
+            server_utc_offset_s=raw["account"]["server_utc_offset_s"],
+            instrument_symbol=raw["instrument"]["symbol"],
+            instrument_allow_usd_base=raw["instrument"]["allow_usd_base_currency"],
+            instrument_expected_spec=raw["instrument"]["expected_spec"],
         )
     except (KeyError, TypeError) as exc:
         raise ConfigError(f"missing or malformed field: {exc}") from exc
@@ -137,6 +156,9 @@ def parse_risk_config(raw: dict) -> RiskConfig:
     _require(cfg.weekend_no_entry_before_close_min >= 0 and cfg.weekend_reopen_no_entry_min >= 0,
              "weekend entry blackout minutes must be >= 0")
     _require(isinstance(cfg.live_trading_enabled, bool), "live_trading_enabled must be true/false")
+    _require(cfg.live_trading_enabled is False,
+             "live_trading_enabled must stay false until Phase 11 approval (no order code exists)")
+    _validate_identity(cfg)
     payout = raw.get("payout_planning")
     _require(isinstance(payout, dict), "payout_planning section missing")
     _require(payout.get("influences_trading") is False,
@@ -146,6 +168,43 @@ def parse_risk_config(raw: dict) -> RiskConfig:
     _require(reserve.get("auto_purchase") is False,
              "challenge_reserve.auto_purchase must be false: purchases need Omar's approval")
     return cfg
+
+
+def _validate_identity(cfg: RiskConfig) -> None:
+    """Account/instrument identity fields: all-or-nothing, typed, and never self-confirmed."""
+    from titan.common.models import PINNED_SPEC_KEYS  # local import: models has no config deps
+    srv, login = cfg.expected_server, cfg.expected_login
+    _require((srv is None) == (login is None), "expected_server and expected_login must be set together")
+    if srv is not None:
+        _require(isinstance(srv, str) and srv.strip() == srv and srv != "",
+                 "expected_server must be a non-empty string")
+        _require(type(login) is int and login > 0, "expected_login must be a positive integer")
+        _require(isinstance(cfg.identity_verified_by, str) and cfg.identity_verified_by != "",
+                 "account identity needs identity_verified_by (who confirmed it against FTMO)")
+        _require(isinstance(cfg.identity_source, str) and cfg.identity_source != "",
+                 "account identity needs identity_source (where it was confirmed)")
+    else:
+        _require(cfg.identity_verified_by is None,
+                 "identity_verified_by set without expected_server/login")
+    off = cfg.server_utc_offset_s
+    _require(off is None or (type(off) is int and off % 900 == 0 and abs(off) <= 14 * 3600),
+             "server_utc_offset_s must be null or whole quarter-hours within +-14h")
+    _require(isinstance(cfg.instrument_allow_usd_base, bool), "allow_usd_base_currency must be true/false")
+    sym, spec = cfg.instrument_symbol, cfg.instrument_expected_spec
+    _require(sym is None or (isinstance(sym, str) and sym != ""), "instrument.symbol must be null or a name")
+    _require(spec is None or isinstance(spec, dict), "instrument.expected_spec must be null or an object")
+    if spec is not None:
+        _require(sym is not None and spec.get("name") == sym,
+                 "instrument.expected_spec.name must equal instrument.symbol")
+        _require(set(spec) == set(PINNED_SPEC_KEYS),
+                 f"instrument.expected_spec must contain exactly {sorted(PINNED_SPEC_KEYS)}")
+    if cfg.instrument_allow_usd_base:
+        _require(sym is not None and spec is not None,
+                 "allow_usd_base_currency needs instrument.symbol and a pinned expected_spec")
+        _require(sym.upper().startswith("XAUUSD"), "USD-base exception only for XAUUSD-named symbols")
+        _require(str(spec.get("currency_base", "")).upper() == "USD"
+                 and str(spec.get("currency_profit", "")).upper() == "USD",
+                 "USD-base exception: pinned base/profit currencies must be USD")
 
 
 def load_risk_config(path: str | Path) -> RiskConfig:

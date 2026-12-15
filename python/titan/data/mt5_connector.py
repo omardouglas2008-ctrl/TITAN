@@ -25,6 +25,7 @@ from __future__ import annotations
 import logging
 import math
 import re
+import time
 from dataclasses import asdict
 from typing import Any
 
@@ -197,13 +198,15 @@ class MT5Connector:
             out = [s.name for s in aliases if self._is_gold_usd(s) is True]
         return sorted(set(out))
 
-    def find_gold_symbol(self, preferred: str | None = None) -> str:
+    def find_gold_symbol(self, preferred: str | None = None, allow_usd_base: bool = False) -> str:
         """Return the XAUUSD symbol name. Refuses to guess when several candidates exist.
 
-        `preferred` (e.g. from config after Omar confirms it) must be one of the candidates,
-        or (decision 2026-12-15) an XAUUSD-named symbol whose broker reports base currency
-        USD instead of XAU, e.g. "XAUUSD.sim". That exception exists only for an explicit
-        name; auto-detection never picks such a symbol.
+        `preferred` (from config after Omar confirms it, or --symbol) must be one of the
+        candidates, or (decision 2026-12-15) an XAUUSD-named symbol whose broker reports base
+        currency USD instead of XAU, e.g. "XAUUSD.sim". That exception needs BOTH the explicit
+        name and `allow_usd_base` (config `instrument.allow_usd_base_currency`, set only by
+        Omar); the spec must then also match the identity pinned in config
+        (`SymbolSpec.problems(expected=...)`). Auto-detection never picks such a symbol.
         """
         cands = self.gold_candidates()
         if preferred is not None:
@@ -211,6 +214,13 @@ class MT5Connector:
                 log.info("gold symbol %s selected (explicit, standard XAU/USD)" % preferred,
                          extra={"data": {"candidates": cands}})
                 return preferred
+            if self._usd_base_gold(preferred) and not allow_usd_base:
+                log.error("symbol %s reports base currency USD; rejected because the USD-base "
+                          "exception is not enabled in config" % preferred)
+                raise MT5Unavailable(
+                    f"{preferred!r} reports base currency USD, not XAU: accepted only when config "
+                    "instrument.symbol names it, allow_usd_base_currency is true and its identity "
+                    "is pinned (see docs/ACCOUNT_VERIFICATION.md); inspect it with --inspect-symbol")
             if self._usd_base_gold(preferred):
                 self._usd_base_allowed.add(preferred)
                 log.warning("gold symbol %s selected under USD-base compatibility exception "
@@ -247,6 +257,11 @@ class MT5Connector:
                        and str(getattr(s, "currency_profit", "")).upper() == "USD")
         if self._is_gold_usd(s) is False and not usd_base_ok:
             raise MT5Unavailable(f"{name} is not XAU/USD (base {s.currency_base}, profit {s.currency_profit})")
+        return self._to_spec(s, usd_base_ok)
+
+    @staticmethod
+    def _to_spec(s: Any, usd_base_ok: bool) -> SymbolSpec:
+        name = getattr(s, "name", "?")
         try:
             return SymbolSpec(
                 name=s.name, digits=int(s.digits), point=float(s.point),
@@ -267,10 +282,20 @@ class MT5Connector:
         except (AttributeError, TypeError, ValueError) as exc:
             raise MT5Unavailable(f"symbol_info({name}) incomplete: {exc}") from exc
 
+    def inspect_symbol(self, name: str) -> SymbolSpec:
+        """Read a symbol's spec for display only (no acceptance; USD-base flag never set)."""
+        if not self._call("symbol_select", name, True):
+            raise MT5Unavailable(f"cannot select {name} in Market Watch: {self._err()}")
+        s = self._call("symbol_info", name)
+        if s is None:
+            raise MT5Unavailable(f"symbol_info({name}) unavailable: {self._err()}")
+        return self._to_spec(s, usd_base_ok=False)
+
     @staticmethod
-    def assess_symbol(spec: SymbolSpec, account_currency: str | None = None) -> list[str]:
+    def assess_symbol(spec: SymbolSpec, account_currency: str | None = None,
+                      expected: dict | None = None) -> list[str]:
         """Validate and log the exact spec with the accept/reject verdict and its reasons."""
-        problems = spec.problems(account_currency)
+        problems = spec.problems(account_currency, expected)
         how = ("explicit name, USD-base compatibility exception" if spec.usd_base_explicit
                else "standard XAU/USD")
         log.log(logging.WARNING if problems else logging.INFO,
@@ -280,17 +305,30 @@ class MT5Connector:
                                 "account_currency": account_currency}})
         return problems
 
-    def validated_symbol_spec(self, name: str, account_currency: str | None = None) -> SymbolSpec:
+    def validated_symbol_spec(self, name: str, account_currency: str | None = None,
+                              expected: dict | None = None) -> SymbolSpec:
         """Spec that passed every sanity check, or MT5Unavailable listing the problems."""
         spec = self.symbol_spec(name)
-        problems = self.assess_symbol(spec, account_currency)
+        problems = self.assess_symbol(spec, account_currency, expected)
         if problems:
             raise MT5Unavailable(f"{name} specification invalid: " + "; ".join(problems))
         return spec
 
     # ---------- prices ----------
 
-    def last_tick(self, name: str) -> TickSnapshot:
+    def last_tick(self, name: str, wait_s: float = 0.0, poll_s: float = 0.5) -> TickSnapshot:
+        """Latest tick. A symbol just added to Market Watch has bid/ask 0 until its first quote
+        arrives, so `wait_s` lets callers wait for it; still invalid afterwards = refused."""
+        deadline = time.monotonic() + max(0.0, wait_s)
+        while True:
+            try:
+                return self._last_tick_once(name)
+            except MT5Unavailable:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(poll_s)
+
+    def _last_tick_once(self, name: str) -> TickSnapshot:
         t = self._call("symbol_info_tick", name)
         if t is None:
             raise MT5Unavailable(f"no tick for {name}: {self._err()}")

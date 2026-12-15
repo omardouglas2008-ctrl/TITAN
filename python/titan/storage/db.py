@@ -99,6 +99,15 @@ MIGRATIONS: list[str] = [
         SELECT RAISE(ABORT, 'reserve contributions require an actually paid payout');
     END;
     """,
+    # v4 — bridge replay protection state survives restarts (Phase 1 review 2026-12-15)
+    """
+    CREATE TABLE bridge_state (
+        channel TEXT PRIMARY KEY,
+        last_seq INTEGER NOT NULL CHECK (last_seq >= 0),
+        last_created_utc TEXT NOT NULL,
+        updated_utc TEXT NOT NULL
+    );
+    """,
 ]
 
 
@@ -111,6 +120,10 @@ def connect(path: str | Path) -> sqlite3.Connection:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(path), timeout=10)
     conn.row_factory = sqlite3.Row
+    if not integrity_ok(conn):
+        conn.close()
+        raise DatabaseCorrupt(f"{path} failed the integrity check; restore a backup "
+                              "(titan.storage.db.restore_latest_backup) - nothing was changed")
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA synchronous=NORMAL")
@@ -127,6 +140,18 @@ MIN_SQLITE = (3, 35, 0)  # ALTER TABLE ... DROP COLUMN (migration v3)
 
 class MigrationError(RuntimeError):
     pass
+
+
+class DatabaseCorrupt(MigrationError):
+    """The file failed SQLite's integrity check. Restore a backup (restore_latest_backup)."""
+
+
+def integrity_ok(conn: sqlite3.Connection) -> bool:
+    try:
+        rows = conn.execute("PRAGMA quick_check").fetchall()
+    except sqlite3.DatabaseError:
+        return False
+    return len(rows) == 1 and rows[0][0] == "ok"
 
 
 def migrate(conn: sqlite3.Connection) -> int:
@@ -176,3 +201,35 @@ def backup(conn: sqlite3.Connection, backup_dir: str | Path, keep: int = 14) -> 
     for old in sorted(d.glob("titan-*.db"))[:-keep]:
         old.unlink()
     return target
+
+
+def restore_latest_backup(backup_dir: str | Path, target: str | Path) -> Path:
+    """Restore the newest backup that passes the integrity check and isn't newer than the code.
+
+    The current target file (if any) is kept, renamed `<name>.broken-<timestamp>`, never deleted.
+    Returns the backup that was restored; raises MigrationError if none is usable.
+    """
+    t = Path(target)
+    for cand in sorted(Path(backup_dir).glob("titan-*.db"), reverse=True):
+        src = sqlite3.connect(f"file:{cand}?mode=ro", uri=True)
+        try:
+            if not integrity_ok(src) or schema_version(src) > len(MIGRATIONS):
+                continue
+            if t.exists():
+                stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+                for suffix in ("", "-wal", "-shm"):
+                    f = Path(str(t) + suffix)
+                    if f.exists():
+                        f.rename(Path(f"{t}.broken-{stamp}{suffix}"))
+            t.parent.mkdir(parents=True, exist_ok=True)
+            dst = sqlite3.connect(str(t))
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+            return cand
+        except sqlite3.DatabaseError:
+            continue
+        finally:
+            src.close()
+    raise MigrationError(f"no usable backup in {backup_dir}")

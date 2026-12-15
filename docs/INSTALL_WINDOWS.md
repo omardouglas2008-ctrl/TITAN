@@ -3,13 +3,16 @@
 Phase 1 **never trades**. It only reads your account and checks that everything TITAN needs is there.
 
 ## 1. Get the code
-Install [Git for Windows](https://git-scm.com/download/win), then in PowerShell:
+The repository is private. Either use [GitHub Desktop](https://desktop.github.com/) (sign in,
+clone `omardouglas2008-ctrl/TITAN`, switch to the branch under review), or install
+[Git for Windows](https://git-scm.com/download/win) and in PowerShell:
 ```
 cd $HOME\Documents
 git clone https://github.com/omardouglas2008-ctrl/TITAN.git
 cd TITAN
-git checkout phase-1-foundation
+git checkout claude/project-thread-apsh7i
 ```
+(Git asks you to sign in to GitHub in the browser; never type a token into a file.)
 
 ## 2. Copy the MQL5 files into MetaTrader 5
 In MT5: **File → Open Data Folder**. That opens a folder that contains `MQL5`. Copy:
@@ -42,22 +45,29 @@ The EA also writes `TITAN\state\ea_status.json` and `TITAN\logs\` under
 `%APPDATA%\MetaQuotes\Terminal\Common\Files\`.
 
 ## 6. Python check (required to close Phase 1)
-Python isn't installed on your PC yet (checked 2026-12-15). Install Python 3.13 from
-python.org (tick **"Add python.exe to PATH"** in the installer), open a new PowerShell, then:
+Python 3.13 is installed for your user (done 2026-12-15 with `winget install -e --id
+Python.Python.3.13 --scope user`). In PowerShell, from the repo:
 ```
-cd $HOME\Documents\TITAN\python
-python -m venv .venv
-.venv\Scripts\activate
-pip install -e .[dev,mt5]
-python -m pytest
-python -m titan.detect
+cd python
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev,mt5]"
+.venv\Scripts\python -m pytest
 ```
-`titan.detect` prints the same account/server/spec information from the Python side (the FTMO
-MT5 terminal must be open and logged in; it never logs in or trades itself). It also prints the
-last tick time in server clock next to your PC's UTC clock and an *estimated* server UTC offset:
-send me that output. If it reports several gold symbols, re-run with `--symbol <name>`.
-If you have several MT5 terminals open, add `--terminal-path "C:\Program Files\FTMO MetaTrader 5\terminal64.exe"`
-(adjust to the real path) so it attaches to the FTMO one.
+(Calling `.venv\Scripts\python` directly avoids PowerShell's script-execution policy that can
+block `activate`.) Expected: `N passed`, no failures.
+
+Read-only account check (MT5 must already be open and logged in; TITAN never logs in or trades).
+With several terminals open, always name the one to read:
+```
+.venv\Scripts\python -m titan.detect --terminal-path "C:\Program Files\OANDA MetaTrader 5\terminal64.exe"
+.venv\Scripts\python -m titan.detect --terminal-path "C:\Program Files\OANDA MetaTrader 5\terminal64.exe" --inspect-symbol XAUUSD.sim
+```
+Exit codes: 0 read + health OK, 1 read but BLOCKED (expected until the account is confirmed),
+2 MT5 data couldn't be read or the symbol was rejected, 3 config invalid, 4 database unavailable.
+It prints server, login, the gold symbol verdict with reasons, server clock vs your PC's UTC
+clock, and an *estimated* server UTC offset. See `docs/ACCOUNT_VERIFICATION.md` for how the
+account and `XAUUSD.sim` get confirmed. The output contains your login number: share it
+privately, not in GitHub.
 
 ## Secrets
 No API keys are needed in Phase 1. From Phase 7 the Anthropic key goes in an environment

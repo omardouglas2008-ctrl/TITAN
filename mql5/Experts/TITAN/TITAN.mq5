@@ -8,7 +8,7 @@
 //| Independent of NasdaqDay: shares no files, magics or globals.    |
 //+------------------------------------------------------------------+
 #property copyright "PROJECT TITAN"
-#property version   "0.10"
+#property version   "0.100"
 #property description "TITAN Phase 1 foundation (no trading)"
 
 #include <TITAN/Core/Version.mqh>
@@ -54,7 +54,12 @@ string SpecJson(const TitanSymbolSpec &s)
           ",\"trade_mode\":" + IntegerToString(s.trade_mode) +
           ",\"filling_mode\":" + IntegerToString(s.filling_mode) +
           ",\"exec_mode\":" + IntegerToString(s.exec_mode) +
-          "," + TitanJsonStr("currency_profit", s.currency_profit) + "}");
+          "," + TitanJsonStr("currency_profit", s.currency_profit) +
+          "," + TitanJsonStr("currency_base", s.currency_base) +
+          "," + TitanJsonStr("currency_margin", s.currency_margin) +
+          ",\"calc_mode\":" + IntegerToString(s.calc_mode) +
+          "," + TitanJsonStr("description", s.description) +
+          "," + TitanJsonStr("path", s.path) + "}");
   }
 
 //+------------------------------------------------------------------+

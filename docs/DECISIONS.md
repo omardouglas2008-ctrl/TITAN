@@ -111,7 +111,12 @@ Omar's FTMO 10k Swing free trial runs on **OANDA-Demo-1** in the OANDA MT5 termi
 NasdaqDay attached; never touched). Gold there is `XAUUSD.sim` ("Simulated Trading - Rolling
 Gold"), which reports base **and** profit currency USD instead of XAU/USD.
 Omar chose: accept it **only when explicitly configured** — a compatibility exception, not a
-weakening of validation.
+weakening of validation. His follow-up the same day tightened this: identity must be verified
+from authoritative metadata, otherwise reject. Implemented as: config `instrument.symbol` +
+`allow_usd_base_currency: true` + `expected_spec` (the full broker metadata Omar verified) are
+all required; a `--symbol` on the command line alone is not enough. Shipped config: all off.
+Account identity: `expected_server/login` only with `identity_verified_by/source`; the trial on
+OANDA-Demo-1 is NOT assumed to be FTMO's (docs/ACCOUNT_VERIFICATION.md).
 
 | Rule | Where enforced |
 |---|---|

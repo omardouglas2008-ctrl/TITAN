@@ -10,3 +10,16 @@ __pycache__/
 /backups/
 /logs/
 *.ex5
+# Local databases, MT5 startup configs and anything that may hold credentials
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.ini
+*.key
+*.pem
+*.pfx
+*credentials*
+*secret*
+!python/tests/**
+.claude/settings.local.json

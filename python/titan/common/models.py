@@ -9,6 +9,11 @@ from enum import Enum
 # SYMBOL_TRADE_CALC_MODE values TITAN can size with: FOREX, CFD, CFDLEVERAGE, FOREX_NO_LEVERAGE.
 SUPPORTED_CALC_MODES = frozenset({0, 2, 4, 5})
 GOLD_CONTRACT_OZ = 100.0
+# Fields Omar pins in config (instrument.expected_spec) to fix a symbol's identity.
+PINNED_SPEC_KEYS = frozenset({
+    "name", "description", "path", "currency_base", "currency_profit", "currency_margin",
+    "calc_mode", "contract_size", "digits", "point", "tick_size", "volume_min", "volume_step",
+    "volume_max"})
 
 
 class MarginMode(str, Enum):
@@ -74,7 +79,8 @@ class SymbolSpec:
     description: str = ""
     path: str = ""
 
-    def problems(self, account_currency: str | None = None) -> list[str]:
+    def problems(self, account_currency: str | None = None,
+                 expected: dict | None = None) -> list[str]:
         """Return reasons the spec can't be trusted for sizing (empty list = usable).
 
         With `account_currency`, also cross-checks tick value against contract size x tick
@@ -118,6 +124,12 @@ class SymbolSpec:
             out.append("margin currency not reported")
         elif self.currency_margin.upper() not in ("XAU", "USD"):
             out.append(f"margin currency {self.currency_margin} is neither XAU nor USD")
+        if account_currency and account_currency.upper() == self.currency_profit.upper():
+            tv_expected = self.contract_size * self.tick_size
+            for name in ("tick_value", "tick_value_loss"):
+                v = getattr(self, name)
+                if not math.isclose(v, tv_expected, rel_tol=0.01):
+                    out.append(f"{name} {v} != contract_size x tick_size {tv_expected:g}")
         if self.usd_base_explicit:
             # Compatibility exception (Omar 2026-12-15): base currency doesn't prove it's gold,
             # so the broker's own description/path must say gold, and the contract must be the
@@ -127,12 +139,32 @@ class SymbolSpec:
                 out.append("description/path don't identify the symbol as gold")
             if not math.isclose(self.contract_size, GOLD_CONTRACT_OZ):
                 out.append(f"contract_size {self.contract_size} is not {GOLD_CONTRACT_OZ:g} oz")
-        if account_currency and account_currency.upper() == self.currency_profit.upper():
-            expected = self.contract_size * self.tick_size
-            for name in ("tick_value", "tick_value_loss"):
-                v = getattr(self, name)
-                if not math.isclose(v, expected, rel_tol=0.01):
-                    out.append(f"{name} {v} != contract_size x tick_size {expected:g}")
+            if expected is None:
+                out.append("identity not pinned: config instrument.expected_spec is required for a "
+                           "USD-base symbol (Omar confirms it against the broker's metadata)")
+        if expected is not None:
+            out.extend(self.mismatches(expected))
+        return out
+
+    def mismatches(self, expected: dict) -> list[str]:
+        """Differences from the identity Omar pinned in config (`instrument.expected_spec`)."""
+        out = []
+        missing = sorted(PINNED_SPEC_KEYS - expected.keys())
+        if missing:
+            out.append(f"pinned spec incomplete, missing {missing}")
+        for key in sorted(expected.keys()):
+            if key not in PINNED_SPEC_KEYS:
+                out.append(f"pinned spec has unknown field {key!r}")
+                continue
+            want, have = expected[key], getattr(self, key)
+            if isinstance(want, bool) or want is None:
+                ok = want == have
+            elif isinstance(want, (int, float)) and isinstance(have, (int, float)):
+                ok = math.isclose(float(want), float(have), rel_tol=1e-9, abs_tol=1e-12)
+            else:
+                ok = str(want) == str(have)
+            if not ok:
+                out.append(f"{key} {have!r} differs from pinned {want!r}")
         return out
 
 

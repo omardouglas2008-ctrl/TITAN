@@ -142,3 +142,49 @@ def read_message(path: str | Path, now: datetime, last_seq: int | None = None) -
         return parse_envelope(text, now, last_seq)
     except BridgeError:
         return None
+
+
+class BridgeReader:
+    """Reads one channel with replay protection that survives restarts (DB table bridge_state).
+
+    A message is new when its seq is above the last accepted seq. A lower seq is accepted only
+    as a *sequence reset* (the EA's persisted counter was lost) when it is fresh (TTL) and was
+    created strictly after the last accepted message; anything else is a replay and ignored.
+    """
+
+    def __init__(self, conn, channel: str, logger=None) -> None:
+        import logging
+        self.conn, self.channel = conn, channel
+        self.log = logger or logging.getLogger("titan.bridge")
+
+    def _state(self) -> tuple[int, datetime] | None:
+        row = self.conn.execute("SELECT last_seq, last_created_utc FROM bridge_state WHERE channel=?",
+                                (self.channel,)).fetchone()
+        if row is None:
+            return None
+        return int(row[0]), datetime.fromisoformat(row[1])
+
+    def read(self, path: str | Path, now: datetime) -> Envelope | None:
+        env = read_message(path, now)          # format, freshness and type checks
+        if env is None:
+            return None
+        state = self._state()
+        if state is not None:
+            last_seq, last_created = state
+            if env.seq <= last_seq:
+                if env.created_utc > last_created:
+                    self.log.warning("bridge sequence reset accepted", extra={"data": {
+                        "channel": self.channel, "seq": env.seq, "last_seq": last_seq}})
+                else:
+                    return None                # replay / already processed
+            elif env.created_utc < last_created:
+                self.log.warning("bridge message older than last accepted; ignored", extra={"data": {
+                    "channel": self.channel, "seq": env.seq}})
+                return None
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO bridge_state(channel, last_seq, last_created_utc, updated_utc) VALUES (?,?,?,?)"
+                " ON CONFLICT(channel) DO UPDATE SET last_seq=excluded.last_seq,"
+                " last_created_utc=excluded.last_created_utc, updated_utc=excluded.updated_utc",
+                (self.channel, env.seq, env.created_utc.isoformat(), now.isoformat()))
+        return env

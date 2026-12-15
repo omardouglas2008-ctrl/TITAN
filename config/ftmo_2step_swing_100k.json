@@ -60,7 +60,16 @@
   "account": {
     "expected_server": null,
     "expected_login": null,
-    "note": "Detected automatically by the EA. Trading stays disabled until Omar confirms the detected server/login and they are written here."
+    "identity_verified_by": null,
+    "identity_source": null,
+    "server_utc_offset_s": null,
+    "note": "Detected read-only by the EA/titan.detect. Health stays BLOCKED until Omar confirms the server/login against FTMO's own credentials (docs/ACCOUNT_VERIFICATION.md) and they are written here with who/where it was verified. Never store a password here."
+  },
+  "instrument": {
+    "symbol": null,
+    "allow_usd_base_currency": false,
+    "expected_spec": null,
+    "note": "Decision 2026-12-15: a USD-base gold symbol (e.g. XAUUSD.sim) is accepted only when named here, allow_usd_base_currency is true and expected_spec pins its broker metadata, confirmed by Omar. Auto-detection never accepts it."
   },
   "live_trading_enabled": false,
   "payout_planning": {

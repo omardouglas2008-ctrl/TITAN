@@ -104,3 +104,102 @@ def test_atomic_write_leaves_no_temp_files(tmp_path):
         atomic_write(p, env(seq=i))
     assert [f.name for f in p.parent.iterdir()] == ["m.json"]
     assert read_message(p, NOW).seq == 4
+
+
+# ---------- replay protection across restarts (BridgeReader + bridge_state) ----------
+
+from datetime import timedelta  # noqa: E402
+
+from titan.bridge.messages import BridgeReader  # noqa: E402
+
+
+def _write(p, seq, created):
+    atomic_write(p, json.dumps({**json.loads(env()), "seq": seq,
+                                "created_utc": created.strftime("%Y-%m-%dT%H:%M:%SZ")}))
+
+
+def test_reader_accepts_new_rejects_replay_and_survives_restart(tmp_path):
+    db = tmp_path / "t.db"
+    p = tmp_path / "m.json"
+    r = BridgeReader(dbmod.connect(db), "ea_status")
+    _write(p, 1, NOW)
+    assert r.read(p, NOW).seq == 1
+    assert r.read(p, NOW + timedelta(seconds=1)) is None          # same message again
+    _write(p, 2, NOW + timedelta(seconds=10))
+    assert r.read(p, NOW + timedelta(seconds=11)).seq == 2
+    r2 = BridgeReader(dbmod.connect(db), "ea_status")              # Python restarted
+    _write(p, 2, NOW + timedelta(seconds=10))
+    assert r2.read(p, NOW + timedelta(seconds=12)) is None         # replay after restart
+    _write(p, 1, NOW)
+    assert r2.read(p, NOW + timedelta(seconds=12)) is None         # older replay
+
+
+def test_reader_sequence_reset_needs_newer_timestamp(tmp_path, caplog):
+    p = tmp_path / "m.json"
+    r = BridgeReader(dbmod.connect(tmp_path / "t.db"), "ea_status")
+    _write(p, 50, NOW)
+    assert r.read(p, NOW) is not None
+    _write(p, 1, NOW)                                              # lower seq, same time: replay
+    assert r.read(p, NOW + timedelta(seconds=1)) is None
+    _write(p, 1, NOW + timedelta(seconds=30))                      # EA counter lost, fresh msg
+    with caplog.at_level("WARNING", logger="titan.bridge"):
+        assert r.read(p, NOW + timedelta(seconds=31)).seq == 1
+    assert any("sequence reset" in rec.getMessage() for rec in caplog.records)
+
+
+def test_reader_rejects_higher_seq_with_older_timestamp(tmp_path):
+    p = tmp_path / "m.json"
+    r = BridgeReader(dbmod.connect(tmp_path / "t.db"), "ea_status")
+    _write(p, 5, NOW + timedelta(seconds=20))
+    assert r.read(p, NOW + timedelta(seconds=20)) is not None
+    _write(p, 6, NOW + timedelta(seconds=10))
+    assert r.read(p, NOW + timedelta(seconds=21)) is None
+
+
+def test_channels_are_independent(tmp_path):
+    conn = dbmod.connect(tmp_path / "t.db")
+    p = tmp_path / "m.json"
+    _write(p, 3, NOW)
+    assert BridgeReader(conn, "a").read(p, NOW) is not None
+    assert BridgeReader(conn, "b").read(p, NOW) is not None
+
+
+# ---------- integrity check and recovery ----------
+
+def test_corrupt_database_refused_untouched(tmp_path):
+    p = tmp_path / "t.db"
+    p.write_bytes(b"garbage" * 1000)
+    before = p.read_bytes()
+    with pytest.raises(dbmod.DatabaseCorrupt):
+        dbmod.connect(p)
+    assert p.read_bytes() == before
+
+
+def test_restore_latest_good_backup_keeps_broken_file(tmp_path):
+    db, bk = tmp_path / "t.db", tmp_path / "bk"
+    c = dbmod.connect(db)
+    dbmod.log_event(c, "python", "INFO", "k", "first")
+    good = dbmod.backup(c, bk)
+    c.close()
+    (bk / "titan-99999999T999999999999.db").write_bytes(b"corrupt newest backup" * 50)
+    db.write_bytes(b"garbage" * 1000)
+    assert dbmod.restore_latest_backup(bk, db) == good              # skips the corrupt newer one
+    c2 = dbmod.connect(db)
+    assert c2.execute("SELECT message FROM events").fetchone()[0] == "first"
+    assert list(tmp_path.glob("t.db.broken-*"))
+
+
+def test_restore_without_usable_backup_fails(tmp_path):
+    (tmp_path / "bk").mkdir()
+    with pytest.raises(dbmod.MigrationError, match="no usable backup"):
+        dbmod.restore_latest_backup(tmp_path / "bk", tmp_path / "t.db")
+
+
+def test_all_modules_import():
+    import importlib
+    import pkgutil
+    import titan
+    names = [m.name for m in pkgutil.walk_packages(titan.__path__, "titan.")]
+    for n in names:
+        importlib.import_module(n)
+    assert "titan.data.mt5_connector" in names and "titan.detect" in names
