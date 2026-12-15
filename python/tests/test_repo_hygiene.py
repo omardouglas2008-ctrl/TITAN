@@ -6,6 +6,19 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _is_git_checkout() -> bool:
+    try:
+        return subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=ROOT,
+                              capture_output=True, text=True).stdout.strip() == "true"
+    except OSError:
+        return False
+
+
+# These inspect the git repository itself; in a plain file copy (no .git) there is nothing to
+# inspect, so they are reported as skipped there and always run in CI.
+pytestmark = pytest.mark.skipif(not _is_git_checkout(), reason="needs a git checkout of the repo")
 SECRET_PATTERNS = [
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{32,}"),                       # real-length Anthropic key
     re.compile(r"sk-(proj-)?[A-Za-z0-9]{40,}"),                        # OpenAI-style key
