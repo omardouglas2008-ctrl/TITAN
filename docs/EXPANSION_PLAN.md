@@ -421,9 +421,9 @@ R11 multi-AI advisory (proposed):
    this a hard gate from Phase 2). This is the main blocker right now.
 2. MT5 economic calendar available on the FTMO terminal (live), plus exported history for backtests (R2).
 3. `MetaTrader5` Python package on the PC for broker deal history (R6, R10).
-5. (R11) OpenAI API account with a dedicated project key, spend cap and credit; Anthropic API key (already planned).
 4. An alert channel for R1/R5/R9: MT5 push notifications (`SendNotification`, needs MetaQuotes ID in
    terminal settings), email (`SendMail`, needs SMTP settings) or both — Omar to choose.
+5. (R11) OpenAI API account with a dedicated project key, spend cap and credit; Anthropic API key (already planned).
 
 ## Updated phase plan
 
