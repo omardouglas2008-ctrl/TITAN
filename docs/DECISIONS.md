@@ -207,3 +207,12 @@ recommendation.
   to Omar when that happens.
 - Phase order unchanged: Phase 1 must pass its tests (MQL5 compile, unit-test script, account
   detection on Omar's PC) before Phase 2 starts. Live trading stays disabled.
+
+## 2026-12-15 — Quantpedia as main strategy-idea source (Omar)
+- Omar: use Quantpedia (https://quantpedia.com) as the **main source** of strategy ideas; set aside the
+  earlier "weekly pay plan" request relayed from another chat.
+- Omar's brief: evaluate authorized access (no scraping, bulk copying or restricted extraction; permissions
+  before automated access, storage or integration), design a research-intelligence module, regime and
+  portfolio intelligence, and allow new strategies beyond the seven, all through the existing 8-stage
+  validation and his approval. Quantpedia performance is never proof for FTMO XAUUSD.
+- **Proposal only, no implementation until Omar approves** `docs/QUANTPEDIA_PROPOSAL.md`. Live trading stays disabled.
