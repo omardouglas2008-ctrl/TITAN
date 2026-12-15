@@ -52,11 +52,20 @@ Corrective PR fixes this and the defects below.
   - Warning (both files): `warning 68: version '0.10' is incompatible with MQL5 Market, must be xxx.yyy` (cosmetic)
   - Unit-test script on XAUUSD H1 (MetaQuotes-Demo account, 0 positions/orders): **`TITAN unit tests: 27 passed, 0 failed`**
   - Verbatim result lines: `docs/stage-reports/phase-01-mql5-results.md`.
+- **Python on Omar's PC** (2026-12-15, Windows, Python 3.13.17 installed with Omar's OK, venv with
+  MetaTrader5 5.0.6231, tzdata 2026.6): `python -m pytest` → **173 passed in 1.03s**.
+- **`python -m titan.detect`** against the generic MetaTrader 5 terminal (MetaQuotes-Demo, not FTMO),
+  market open: exit 0; server `MetaQuotes-Demo`, company MetaQuotes Ltd., HEDGING → MULTI_STRATEGY,
+  USD, 1:100; gold symbol `XAUUSD` picked (server also lists `GOLD`, `XAUG`, XAU crosses; the
+  XAUUSD name wins over the `GOLD` alias by design); spec digits 2, point/tick 0.01, tick value 1.0,
+  contract 100, volume 0.01–100 step 0.01, passes validation. Last tick (server clock) 21:03:54.645
+  vs PC UTC 19:03:54.902 → **confirms tick times are in server clock** (D5); estimated offset +2.00 h.
+  Health BLOCKED only because server/login aren't confirmed (expected).
 
 ## Not tested / unresolved
 - **No FTMO MetaTrader 5 is installed on Omar's PC** (found: generic MetaQuotes, OANDA, STARTRADER). Compile and unit tests ran in the generic terminal on a MetaQuotes demo; FTMO server/login/spec detection hasn't happened.
-- **Python is not installed on Omar's PC**, so the Python suite and `MT5Connector` haven't run on Windows or against a real terminal. The server-clock tick-time behaviour (D5) is based on widely reported `MetaTrader5` package behaviour and must be confirmed with `python -m titan.detect`.
-- GitHub Actions: first run happens on the corrective PR (see PR checks).
+- Python connector verified only against a MetaQuotes demo; FTMO server/login, FTMO's XAUUSD spec and FTMO's server UTC offset (and its DST rule) still need `titan.detect` on the FTMO terminal.
+- GitHub Actions: all 4 jobs (Ubuntu/Windows × Python 3.11/3.13) passed on the corrective PR.
 - EA not yet attached to a chart; status file, file logs and on-chart health unverified.
 - Server UTC offset and the exact gold symbol name are not in config yet (Phase 2 loads confirmed values).
 
@@ -71,6 +80,6 @@ Corrective PR fixes this and the defects below.
 - No trading risk in this phase: no order code exists.
 
 ## Next: Phase 2 — Risk Guardian (not started; waits for Omar's review)
-Needs from Omar first: FTMO MT5 installed and logged in (demo/trial), Python installed,
-`python -m pytest` + `python -m titan.detect` output from his PC, the EA's account/spec log lines,
+Needs from Omar first: FTMO MT5 installed and logged in (demo/trial), `python -m titan.detect`
+run against the FTMO terminal, the EA's account/spec log lines,
 and confirmation of the detected server, login, gold symbol and server UTC offset.
