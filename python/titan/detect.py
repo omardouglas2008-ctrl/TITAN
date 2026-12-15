@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     for r in report.reasons:
         print(f"  - {r}")
     print(f"Live trading enabled in config: {cfg.live_trading_enabled}")
-    return 0 if account is not None else 2
+    return 0 if (account is not None and spec is not None and tick is not None and not errors) else 2
 
 
 if __name__ == "__main__":

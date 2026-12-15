@@ -291,3 +291,20 @@ def test_health_tick_freshness_server_clock():
     # Unknown offset blocks.
     rep = _health(server_tick, T0 + 2000, None)
     assert rep.state is HealthState.BLOCKED and rep.checks["server_offset_known"] is False
+
+
+def test_detect_exit_code_nonzero_when_symbol_missing(monkeypatch, tmp_path):
+    from titan import detect
+    monkeypatch.setattr(detect, "MT5Connector", lambda: MT5Connector(FakeMT5(symbols=("EURUSD",))))
+    monkeypatch.setattr(detect, "REPO", tmp_path)
+    rc = detect.main(["--config", str(CFG_PATH), "--db", str(tmp_path / "t.db")])
+    assert rc == 2
+
+
+def test_detect_exit_code_zero_when_everything_read(monkeypatch, tmp_path):
+    from titan import detect
+    import time
+    fresh = int(time.time() * 1000) + 7200_000          # server clock UTC+2
+    monkeypatch.setattr(detect, "MT5Connector", lambda: MT5Connector(FakeMT5(tick_time_msc=fresh)))
+    monkeypatch.setattr(detect, "REPO", tmp_path)
+    assert detect.main(["--config", str(CFG_PATH), "--db", str(tmp_path / "t.db")]) == 0
