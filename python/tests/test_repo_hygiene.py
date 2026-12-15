@@ -73,3 +73,9 @@ def test_gitignore_protects_local_files():
         assert ignored(p), p
     for p in ["python/titan/data/mt5_connector.py", "config/ftmo_2step_swing_100k.json"]:
         assert not ignored(p), p
+
+
+def test_no_build_artifacts_tracked():
+    bad = [str(f.relative_to(ROOT)) for f in tracked_files()
+           if f.suffix in {".pyc", ".ex5", ".db"} or "__pycache__" in f.parts]
+    assert bad == []
