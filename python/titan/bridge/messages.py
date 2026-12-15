@@ -9,7 +9,11 @@ an invalid message is treated as "no message" (fail closed).
 from __future__ import annotations
 
 import json
+import math
 import os
+import re
+import time
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +21,9 @@ from pathlib import Path
 SCHEMA_VERSION = 1
 MAX_CLOCK_SKEW_S = 5.0
 VALID_SOURCES = {"ea", "python"}
+MAX_TTL_S = 3600.0
+MAX_MESSAGE_BYTES = 1_000_000
+_KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 
 class BridgeError(ValueError):
@@ -45,33 +52,50 @@ class Envelope:
         }, separators=(",", ":"))
 
 
+def _reject_constant(name: str) -> None:
+    raise BridgeError(f"non-finite number {name} not allowed")
+
+
 def parse_envelope(text: str, now: datetime, last_seq: int | None = None) -> Envelope:
+    if len(text) > MAX_MESSAGE_BYTES:
+        raise BridgeError("message too large")
     try:
-        raw = json.loads(text)
-    except json.JSONDecodeError as exc:
+        raw = json.loads(text, parse_constant=_reject_constant)
+    except (json.JSONDecodeError, BridgeError) as exc:
         raise BridgeError(f"invalid JSON: {exc}") from exc
     if not isinstance(raw, dict):
         raise BridgeError("envelope must be an object")
+    missing = {"schema_version", "kind", "source", "seq", "created_utc", "ttl_s", "payload"} - raw.keys()
+    if missing:
+        raise BridgeError(f"malformed envelope: missing {sorted(missing)}")
+    # Strict types: no "1" for 1, no true for 1, no 5.7 truncated to 5.
+    for key in ("schema_version", "seq"):
+        if type(raw[key]) is not int:
+            raise BridgeError(f"{key} must be an integer")
+    if raw["seq"] < 0:
+        raise BridgeError("seq must be >= 0")
+    for key in ("kind", "source", "created_utc"):
+        if not isinstance(raw[key], str):
+            raise BridgeError(f"{key} must be a string")
+    if not _KIND.match(raw["kind"]):
+        raise BridgeError(f"invalid kind {raw['kind']!r}")
+    if type(raw["ttl_s"]) not in (int, float) or not math.isfinite(raw["ttl_s"]):
+        raise BridgeError("ttl_s must be a finite number")
+    if not 0 < raw["ttl_s"] <= MAX_TTL_S:
+        raise BridgeError(f"ttl_s must be in (0, {MAX_TTL_S:g}]")
     try:
-        env = Envelope(
-            schema_version=int(raw["schema_version"]),
-            kind=str(raw["kind"]),
-            source=str(raw["source"]),
-            seq=int(raw["seq"]),
-            created_utc=datetime.strptime(raw["created_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc),
-            ttl_s=float(raw["ttl_s"]),
-            payload=raw["payload"],
-        )
-    except (KeyError, TypeError, ValueError) as exc:
-        raise BridgeError(f"malformed envelope: {exc}") from exc
+        created = datetime.strptime(raw["created_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError as exc:
+        raise BridgeError(f"malformed created_utc: {exc}") from exc
+    env = Envelope(schema_version=raw["schema_version"], kind=raw["kind"], source=raw["source"],
+                   seq=raw["seq"], created_utc=created, ttl_s=float(raw["ttl_s"]),
+                   payload=raw["payload"])
     if env.schema_version != SCHEMA_VERSION:
         raise BridgeError(f"unsupported schema_version {env.schema_version}")
     if env.source not in VALID_SOURCES:
         raise BridgeError(f"unknown source {env.source!r}")
     if not isinstance(env.payload, dict):
         raise BridgeError("payload must be an object")
-    if env.ttl_s <= 0:
-        raise BridgeError("ttl_s must be positive")
     age = (now - env.created_utc).total_seconds()
     if age < -MAX_CLOCK_SKEW_S:
         raise BridgeError(f"message from the future ({-age:.1f}s)")
@@ -85,12 +109,26 @@ def parse_envelope(text: str, now: datetime, last_seq: int | None = None) -> Env
 def atomic_write(path: str | Path, text: str) -> None:
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(p.suffix + ".tmp")
-    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(text)
-        fh.flush()
-        os.fsync(fh.fileno())
-    os.replace(tmp, p)
+    # Unique temp name: two writers never share a temp file.
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    # On Windows os.replace fails while a reader holds the target open; retry briefly.
+    for attempt in range(20):
+        try:
+            os.replace(tmp, p)
+            return
+        except PermissionError:
+            if attempt == 19:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05)
 
 
 def read_message(path: str | Path, now: datetime, last_seq: int | None = None) -> Envelope | None:
@@ -98,7 +136,7 @@ def read_message(path: str | Path, now: datetime, last_seq: int | None = None) -
     p = Path(path)
     try:
         text = p.read_text(encoding="utf-8-sig")  # MQL5 may write a BOM
-    except (FileNotFoundError, OSError):
+    except (OSError, UnicodeDecodeError):  # missing, locked, or not valid UTF-8
         return None
     try:
         return parse_envelope(text, now, last_seq)

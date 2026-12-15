@@ -41,8 +41,9 @@ you confirm the server/login, and I record them in the config.
 The EA also writes `TITAN\state\ea_status.json` and `TITAN\logs\` under
 `%APPDATA%\MetaQuotes\Terminal\Common\Files\`.
 
-## 6. Python check (optional in Phase 1)
-Install Python 3.11+ from python.org, then:
+## 6. Python check (required to close Phase 1)
+Python isn't installed on your PC yet (checked 2026-12-15). Install Python 3.13 from
+python.org (tick **"Add python.exe to PATH"** in the installer), open a new PowerShell, then:
 ```
 cd $HOME\Documents\TITAN\python
 python -m venv .venv
@@ -51,7 +52,12 @@ pip install -e .[dev,mt5]
 python -m pytest
 python -m titan.detect
 ```
-`titan.detect` prints the same account/server/spec information from the Python side (MT5 must be open and logged in).
+`titan.detect` prints the same account/server/spec information from the Python side (the FTMO
+MT5 terminal must be open and logged in; it never logs in or trades itself). It also prints the
+last tick time in server clock next to your PC's UTC clock and an *estimated* server UTC offset:
+send me that output. If it reports several gold symbols, re-run with `--symbol <name>`.
+If you have several MT5 terminals open, add `--terminal-path "C:\Program Files\FTMO MetaTrader 5\terminal64.exe"`
+(adjust to the real path) so it attaches to the FTMO one.
 
 ## Secrets
 No API keys are needed in Phase 1. From Phase 7 the Anthropic key goes in an environment

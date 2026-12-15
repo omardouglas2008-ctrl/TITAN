@@ -1,4 +1,4 @@
-# Phase 1 report — Foundation (2026-12-13)
+# Phase 1 report — Foundation (2026-12-13, corrected 2026-12-15)
 
 Live trading: **disabled**. The Phase 1 EA contains no order code at all.
 
@@ -22,15 +22,43 @@ Live trading: **disabled**. The Phase 1 EA contains no order code at all.
 
 **Docs:** `docs/INSTALL_WINDOWS.md`, this report.
 
-## Tests actually run
-- Python 3.13 on Linux (Claude's container): `python -m pytest` → **78 passed** (config 22, FTMO time 6, Phase 1 foundation 30, payout 9, reserve 11). MT5 is simulated with a fake module whose fields match the real `MetaTrader5` API.
-- `python -m titan.detect` run on Linux without MT5: printed BLOCKED with the expected reasons (fail-closed path only).
+## Correction 2026-12-15 (independent review)
+The original "78 passed" below was **not reproducible from the repository**: `.gitignore` had
+`data/`, which also ignored `python/titan/data/`, so `mt5_connector.py` was never committed.
+On a clean checkout of `phase-1-foundation`, `test_phase1_foundation.py` fails at import
+(`ModuleNotFoundError: No module named 'titan.data'`) and `python -m titan.detect` can't start.
+Corrective PR fixes this and the defects below.
 
-## Not tested (needs Omar's PC)
-- **MQL5 has not been compiled.** MetaEditor isn't available in this environment. Compile errors are possible.
-- MQL5 unit-test script not run.
-- EA not attached to a real chart; real account detection, real spec values, session check, status file and logs unverified.
-- `MetaTrader5` Python package not exercised against a real terminal.
+### Defects fixed
+| # | Defect | Fix |
+|---|---|---|
+| D1 | `.gitignore` `data/` hid `python/titan/data/`; connector missing from git | Root-anchored `/data/`, `/logs/`, `/backups/`; CI step fails if any `.py` file is ignored |
+| D2 | `python/titan/data/mt5_connector.py` missing | Rewritten: read-only allow-list wrapper (trading functions raise `PermissionError`), no login/password parameters, every failure → `MT5Unavailable` |
+| D3 | Gold symbol detection only by name | Suffixes (`.r`, `m`, `-ECN`, `+`, …) and `GOLD` aliases, checked against base XAU / profit USD; several candidates → `AmbiguousSymbol` unless an explicit valid choice is given |
+| D4 | Spec validation accepted NaN/inf and inconsistent specs | `SymbolSpec.problems()` now checks finiteness, point vs digits, tick size ≥ point, volume_min multiple of step, volume_step ≤ max, non-negative stops/freeze, XAU/USD currencies, and tick value = contract size × tick size when profit currency = account currency |
+| D5 | Tick freshness compared MT5 tick time (server clock) with real UTC — would read as hours old/future on a real terminal | Health takes `server_utc_offset_s`; unknown offset = BLOCKED; `titan.detect` estimates the offset and prints both clocks for Omar to confirm |
+| D6 | DB migrations not atomic (`executescript` commits first, so `with conn:` didn't wrap it): a failed migration could leave half a schema | Each migration runs inside `BEGIN IMMEDIATE … COMMIT` with the version bump; rollback on error; refuses a DB newer than the code; checks SQLite ≥ 3.35 (needed by `DROP COLUMN`) |
+| D7 | Bridge accepted `"seq":"5"`, `5.7`, `true`, `NaN`/`Infinity` TTL (NaN TTL = never stale), empty/None kind; invalid UTF-8 raised instead of "no message"; fixed temp name shared by concurrent writers | Strict types, finite TTL ≤ 3600 s, kind pattern, size limit, `UnicodeDecodeError` → no message, unique temp file, Windows replace retry, temp cleanup |
+| D8 | `zoneinfo("Europe/Prague")` fails on Windows without `tzdata` | `tzdata` dependency on Windows; pyproject has a build system so `pip install -e .[dev]` works |
+| D9 | No CI | `.github/workflows/python-tests.yml`: pytest on Ubuntu + Windows, Python 3.11 + 3.13, on every push and PR |
+
+## Tests actually run (2026-12-15)
+- **Python**, Claude's container (Linux, Python 3.13.18), clean venv, `pip install -e .[dev]`, `python -m pytest` → **173 passed, 0 failed, 0 skipped** (config 22, FTMO time 6, Phase 1 foundation 30, payout 9, reserve 11, MT5 connector 69, storage/bridge review 26). MT5 is simulated with `tests/fake_mt5.py`.
+- `python -m titan.detect` on Linux (no MetaTrader5 package): prints the error and BLOCKED, exit code 2 (fail-closed path).
+- **MQL5**, Omar's PC, MetaEditor from `C:\Program Files\MetaTrader 5` (MetaQuotes build 6296):
+  - `Experts\TITAN\TITAN.mq5`: `Result: 0 errors, 1 warnings` → `TITAN.ex5` (38,400 bytes)
+  - `Scripts\TITAN\TITAN_UnitTests.mq5`: `Result: 0 errors, 1 warnings` → `TITAN_UnitTests.ex5` (16,130 bytes)
+  - Each `.mqh` checked alone: `result 0 errors, 0 warnings` (7 files)
+  - Warning (both files): `warning 68: version '0.10' is incompatible with MQL5 Market, must be xxx.yyy` (cosmetic)
+  - Unit-test script on XAUUSD H1 (MetaQuotes-Demo account, 0 positions/orders): **`TITAN unit tests: 27 passed, 0 failed`**
+  - Verbatim result lines: `docs/stage-reports/phase-01-mql5-results.md`.
+
+## Not tested / unresolved
+- **No FTMO MetaTrader 5 is installed on Omar's PC** (found: generic MetaQuotes, OANDA, STARTRADER). Compile and unit tests ran in the generic terminal on a MetaQuotes demo; FTMO server/login/spec detection hasn't happened.
+- **Python is not installed on Omar's PC**, so the Python suite and `MT5Connector` haven't run on Windows or against a real terminal. The server-clock tick-time behaviour (D5) is based on widely reported `MetaTrader5` package behaviour and must be confirmed with `python -m titan.detect`.
+- GitHub Actions: first run happens on the corrective PR (see PR checks).
+- EA not yet attached to a chart; status file, file logs and on-chart health unverified.
+- Server UTC offset and the exact gold symbol name are not in config yet (Phase 2 loads confirmed values).
 
 ## Known limitations / defects
 - In the Strategy Tester, `TimeGMT()` follows simulated server time, so the server→UTC offset must be set via `InpTesterServerUtcOffsetMin`. FTMO server time zone (and whether it follows US or EU DST) is unknown until observed. This must be solved before Phase 2's daily-loss logic is backtested.
@@ -42,6 +70,7 @@ Live trading: **disabled**. The Phase 1 EA contains no order code at all.
 - First compile may surface MQL5 errors; I'll fix them from the compiler output.
 - No trading risk in this phase: no order code exists.
 
-## Next: Phase 2 — Risk Guardian
-Needs from Omar first: compile output, unit-test script output, the EA's account/spec log lines,
-and confirmation of the detected server and login.
+## Next: Phase 2 — Risk Guardian (not started; waits for Omar's review)
+Needs from Omar first: FTMO MT5 installed and logged in (demo/trial), Python installed,
+`python -m pytest` + `python -m titan.detect` output from his PC, the EA's account/spec log lines,
+and confirmation of the detected server, login, gold symbol and server UTC offset.

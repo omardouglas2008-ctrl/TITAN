@@ -3,7 +3,10 @@ __pycache__/
 *.pyc
 .venv/
 .env
-data/
-backups/
-logs/
+.env.*
+# Runtime folders at the repository root only. Leading slash matters: a bare `data/`
+# also hid python/titan/data/ (the MT5 connector package) from git.
+/data/
+/backups/
+/logs/
 *.ex5

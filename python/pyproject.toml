@@ -1,14 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "titan"
-version = "0.1.0"
+version = "0.1.1"
 description = "PROJECT TITAN - Python research, AI review and monitoring layer"
 requires-python = ">=3.11"
-dependencies = []
+# Windows has no IANA time-zone database; zoneinfo("Europe/Prague") needs tzdata there.
+dependencies = ["tzdata>=2024.1; platform_system == \"Windows\""]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 mt5 = ["MetaTrader5>=5.0.45; platform_system == \"Windows\""]
 
+[tool.setuptools.packages.find]
+include = ["titan*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "tests"]

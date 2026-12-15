@@ -64,7 +64,7 @@ def test_gold_symbol_with_suffix_is_found_and_ambiguity_refused():
 def test_account_mode_maps_to_execution_mode(mode, expected):
     _, acc, spec, tick = snapshot(FakeMT5(margin_mode=mode))
     rep = evaluate_health(cfg=confirmed_cfg(), terminal_connected=True, account=acc, spec=spec,
-                          tick=tick, now_ms=NOW_MS, db_ok=True)
+                          tick=tick, now_ms=NOW_MS, db_ok=True, server_utc_offset_s=0)
     assert rep.execution_mode is expected
     assert (rep.state is HealthState.OK) == (expected is not ExecutionMode.BLOCKED)
 
@@ -74,14 +74,14 @@ def test_account_mode_maps_to_execution_mode(mode, expected):
 def test_health_ok_when_everything_confirmed():
     _, acc, spec, tick = snapshot(FakeMT5())
     rep = evaluate_health(cfg=confirmed_cfg(), terminal_connected=True, account=acc, spec=spec,
-                          tick=tick, now_ms=NOW_MS, db_ok=True)
+                          tick=tick, now_ms=NOW_MS, db_ok=True, server_utc_offset_s=0)
     assert rep.state is HealthState.OK, rep.reasons
 
 
 def test_health_blocks_until_server_confirmed():
     _, acc, spec, tick = snapshot(FakeMT5())
     rep = evaluate_health(cfg=load_risk_config(CFG_PATH), terminal_connected=True, account=acc,
-                          spec=spec, tick=tick, now_ms=NOW_MS, db_ok=True)
+                          spec=spec, tick=tick, now_ms=NOW_MS, db_ok=True, server_utc_offset_s=0)
     assert rep.state is HealthState.BLOCKED
     assert rep.checks["server_confirmed"] is False
 
@@ -89,7 +89,7 @@ def test_health_blocks_until_server_confirmed():
 def test_health_blocks_on_wrong_server():
     _, acc, spec, tick = snapshot(FakeMT5(server="OtherBroker-Live"))
     rep = evaluate_health(cfg=confirmed_cfg(), terminal_connected=True, account=acc, spec=spec,
-                          tick=tick, now_ms=NOW_MS, db_ok=True)
+                          tick=tick, now_ms=NOW_MS, db_ok=True, server_utc_offset_s=0)
     assert rep.state is HealthState.BLOCKED and rep.checks["server_matches"] is False
 
 
@@ -104,7 +104,7 @@ def test_health_blocks_on_wrong_server():
 def test_health_fails_closed(kwargs, check):
     _, acc, spec, tick = snapshot(FakeMT5())
     base = dict(cfg=confirmed_cfg(), terminal_connected=True, account=acc, spec=spec, tick=tick,
-                now_ms=NOW_MS, db_ok=True)
+                now_ms=NOW_MS, db_ok=True, server_utc_offset_s=0)
     base.update(kwargs)
     rep = evaluate_health(**base)
     assert rep.state is HealthState.BLOCKED and rep.checks[check] is False
@@ -113,7 +113,7 @@ def test_health_fails_closed(kwargs, check):
 def test_invalid_symbol_spec_blocks():
     _, acc, spec, tick = snapshot(FakeMT5(trade_mode=0))
     rep = evaluate_health(cfg=confirmed_cfg(), terminal_connected=True, account=acc, spec=spec,
-                          tick=tick, now_ms=NOW_MS, db_ok=True)
+                          tick=tick, now_ms=NOW_MS, db_ok=True, server_utc_offset_s=0)
     assert rep.state is HealthState.BLOCKED and "trading disabled" in " ".join(rep.reasons)
 
 

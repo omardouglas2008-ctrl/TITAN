@@ -122,12 +122,34 @@ def schema_version(conn: sqlite3.Connection) -> int:
     return conn.execute("PRAGMA user_version").fetchone()[0]
 
 
+MIN_SQLITE = (3, 35, 0)  # ALTER TABLE ... DROP COLUMN (migration v3)
+
+
+class MigrationError(RuntimeError):
+    pass
+
+
 def migrate(conn: sqlite3.Connection) -> int:
+    """Apply pending migrations, each atomically (schema change + version bump together).
+
+    `executescript` commits any open transaction and then runs the script as-is, so a
+    surrounding `with conn:` does NOT make it atomic. The explicit BEGIN/COMMIT inside the
+    script does; on any error the migration is rolled back and the version is unchanged.
+    """
+    if sqlite3.sqlite_version_info < MIN_SQLITE:
+        raise MigrationError(f"SQLite {sqlite3.sqlite_version} too old; need >= "
+                             + ".".join(map(str, MIN_SQLITE)))
     current = schema_version(conn)
+    if current > len(MIGRATIONS):
+        raise MigrationError(f"database schema v{current} is newer than this code "
+                             f"(v{len(MIGRATIONS)}); refusing to use it")
     for version, sql in enumerate(MIGRATIONS[current:], start=current + 1):
-        with conn:  # one transaction per migration
-            conn.executescript(sql)
-            conn.execute(f"PRAGMA user_version = {version}")
+        try:
+            conn.executescript(f"BEGIN IMMEDIATE;\n{sql}\nPRAGMA user_version = {version};\nCOMMIT;")
+        except sqlite3.Error as exc:
+            if conn.in_transaction:
+                conn.rollback()
+            raise MigrationError(f"migration v{version} failed and was rolled back: {exc}") from exc
     return schema_version(conn)
 
 
