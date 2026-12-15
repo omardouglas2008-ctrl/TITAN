@@ -69,12 +69,22 @@ Corrective PR fixes this and the defects below.
 | D11 | Calculation mode and margin currency weren't validated | `SymbolSpec.problems` requires a supported calc mode and margin currency XAU/USD; missing = rejected |
 | E1 | `XAUUSD.sim` (USD/USD) on OANDA-Demo-1 | Omar's decision: explicit-name-only exception with gold identity + 100 oz checks (see DECISIONS.md) |
 
-Python suite after these changes: **198 passed** (Linux container).
+Python suite after these changes: **198 passed** (Linux container) and **198 passed** on Omar's PC (Windows).
+
+**FTMO trial check (OANDA MT5, OANDA-Demo-1, read-only, NasdaqDay untouched):**
+`titan.detect --symbol XAUUSD.sim` → `Symbol verdict: ACCEPTED` (basis: explicit name, USD-base
+exception, no reasons), exit 2, Health BLOCKED (server/login not confirmed; server offset unknown
+because no tick yet: the symbol had just been added to Market Watch, first quote arrived ~6 s later).
+Raw spec: calc mode 4 (CFD), base/profit/margin USD, description "Simulated Trading - Rolling Gold",
+contract 100, digits 3, point/tick 0.001, tick value 0.1 (= 100 × 0.001), volume 0.01/0.01/10,
+trade mode 4. Server clock UTC+2 (earlier run).
 
 ## Not tested / unresolved
 - **No FTMO MetaTrader 5 is installed on Omar's PC** (found: generic MetaQuotes, OANDA, STARTRADER). Compile and unit tests ran in the generic terminal on a MetaQuotes demo; FTMO server/login/spec detection hasn't happened.
 - Python connector verified only against a MetaQuotes demo; FTMO server/login, FTMO's XAUUSD spec and FTMO's server UTC offset (and its DST rule) still need `titan.detect` on the FTMO terminal.
 - GitHub Actions: all 4 jobs (Ubuntu/Windows × Python 3.11/3.13) passed on the corrective PR.
+- `titan.detect` doesn't wait for the first quote after adding a symbol to Market Watch (fails closed; re-run works).
+- FTMO trial server name to be confirmed by Omar (terminal shows OANDA-Demo-1).
 - EA not yet attached to a chart; status file, file logs and on-chart health unverified.
 - Server UTC offset and the exact gold symbol name are not in config yet (Phase 2 loads confirmed values).
 
