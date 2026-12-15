@@ -216,3 +216,12 @@ recommendation.
   portfolio intelligence, and allow new strategies beyond the seven, all through the existing 8-stage
   validation and his approval. Quantpedia performance is never proof for FTMO XAUUSD.
 - **Proposal only, no implementation until Omar approves** `docs/QUANTPEDIA_PROPOSAL.md`. Live trading stays disabled.
+
+## 2026-12-15 — Multi-AI advisory architecture requested (Omar)
+- Omar asked for three independent perspectives: TITAN's own intelligence, Claude (Anthropic API) and
+  ChatGPT (OpenAI API) as advisers, with a standard timestamped, source-tagged advisory packet, structured
+  verdicts (BUY/SELL/NO TRADE, confidence, evidence, risks, improvements, invalidation conditions), no
+  forced agreement, recorded disagreement, no majority vote over deterministic risk controls, AI failure
+  never disabling MQL5 protection, no AI order placement, risk-limit changes or strategy activation.
+- Design added as **R11** in `docs/EXPANSION_PLAN.md` (dependencies, phase plan, acceptance tests A11.1-A11.10).
+  **Not implemented until Omar approves.** Live trading stays disabled.
