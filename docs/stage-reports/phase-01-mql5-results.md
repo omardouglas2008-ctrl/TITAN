@@ -55,3 +55,26 @@ TITAN unit tests: 27 passed, 0 failed
 ```
 The terminal was started once with a startup config that ran only this script and shut down.
 OANDA and STARTRADER terminals that were running were not touched. No FTMO terminal is installed.
+
+
+---
+
+# Re-run after the final-validation changes (2026-12-15, 13:42 local)
+
+MQL5 changed (EA spec checks: base/margin currency, calc mode, digits/point, volume step, tick
+value; version string `0.100`; 7 new unit checks). Old TITAN folders on the PC were renamed
+`TITAN.bak-20261215-134153` before copying.
+
+```
+TITAN.mq5(11,11) : warning 68: version '0.100' is incompatible with MQL5 Market, must be xxx.yyy
+Result: 0 errors, 1 warnings, 1110 ms elapsed, cpu='X64 Regular'          (TITAN.ex5 41,864 bytes)
+TITAN_UnitTests.mq5(8,11) : warning 68: version '0.100' is incompatible with MQL5 Market, must be xxx.yyy
+Result: 0 errors, 1 warnings, 717 ms elapsed, cpu='X64 Regular'           (TITAN_UnitTests.ex5 18,826 bytes)
+7 x .mqh: information: result 0 errors, 0 warnings
+TITAN unit tests: 34 passed, 0 failed
+```
+The warning persists with "0.100": MQL5 Market wants a different version format; it has no
+effect on compilation or behaviour (TITAN isn't published on the Market). New checks that
+passed: USD-base gold (XAUUSD.sim) rejected by the EA, futures calc mode rejected, EUR margin
+currency rejected, tick value != contract x tick size rejected, point/digits mismatch rejected,
+volume_min not a step multiple rejected, restored spec valid again.

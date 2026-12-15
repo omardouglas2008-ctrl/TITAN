@@ -79,12 +79,45 @@ Raw spec: calc mode 4 (CFD), base/profit/margin USD, description "Simulated Trad
 contract 100, digits 3, point/tick 0.001, tick value 0.1 (= 100 × 0.001), volume 0.01/0.01/10,
 trade mode 4. Server clock UTC+2 (earlier run).
 
+## Final validation (2026-12-15, after Omar's PR #5 review request)
+### Defects found and fixed
+| # | Defect | Fix |
+|---|---|---|
+| D12 | `--symbol XAUUSD.sim` on the command line was enough to accept a USD-base symbol; identity rested on name + description | Needs config `instrument.symbol` + `allow_usd_base_currency` + a pinned `expected_spec` (14 broker fields) that must match exactly on every run; `--inspect-symbol` shows the block for Omar to verify; shipped config: off |
+| D13 | Health freshness used the offset *estimated from the same tick* (circular: a stale tick could vouch for itself) | Health uses only `account.server_utc_offset_s` that Omar confirmed; unconfirmed = BLOCKED; detect shows estimate vs confirmed (MATCH/MISMATCH) |
+| D14 | "Confirmed" account = any server+login in config; a $10k account could run under the $100k profile; account currency unchecked | Needs `identity_verified_by` + `identity_source`; config refuses half-filled identity; health blocks balance outside 90k–150k for the 100k profile and non-USD accounts |
+| D15 | Replay protection only within one process (`last_seq` argument); lost on restart | `BridgeReader` persists state per channel (migration v4 `bridge_state`); sequence reset accepted only with a newer timestamp |
+| D16 | Corrupt DB opened silently; no restore path | `quick_check` on open → `DatabaseCorrupt`, file untouched; `restore_latest_backup` (skips corrupt/newer backups, keeps the broken file) |
+| D17 | A just-selected symbol has no quote for a few seconds → false failure | `last_tick(wait_s=…)`, detect waits up to 10 s, then fails closed |
+| D18 | detect crashed with a traceback on a bad config/DB; exit codes didn't separate BLOCKED from failure | 0 OK / 1 BLOCKED / 2 MT5 / 3 config / 4 DB |
+| D19 | Config accepted `live_trading_enabled: true` | Rejected until Phase 11 approval |
+| D20 | EA accepted any `XAUUSD*` name; no currency/calc-mode/digits/step/tick-value checks | `TitanSpecProblems` mirrors Python (standard XAU/USD only; EA rejects XAUUSD.sim) |
+| D21 | `.gitignore` didn't cover local DBs, MT5 `.ini` (can hold `Password=`), keys | Added; `test_repo_hygiene` scans tracked files for secrets/order code and checks ignore rules (runs in CI) |
+
+### Results
+- Python, Claude's container: **243 passed**. GitHub Actions (Ubuntu + Windows × Python 3.11 + 3.13): **8/8 jobs green, 243 passed each, 0 skipped**.
+- Python, Omar's PC (Windows, Python 3.13.17, plain file copy): **239 passed, 4 skipped** — the 4 are `test_repo_hygiene` (need a git checkout; they run in CI).
+- MQL5, Omar's PC: both programs `0 errors, 1 warnings` (warning 68, version format), 7 headers `0 errors, 0 warnings`, **unit tests 34 passed, 0 failed** (`phase-01-mql5-results.md`).
+- `titan.detect` on the OANDA terminal: exit 2 (XAUUSD.sim not configured → rejected), identity UNVERIFIED, BLOCKED for 6 reasons incl. account size. `--inspect-symbol XAUUSD.sim`: exit 0, REJECTED (`base currency USD is not XAU`), spec printed for verification. NasdaqDay and both terminals untouched.
+
+### Phase 1 readiness verdict
+**Code: ready for Omar's review.** All Phase 1 components are implemented, read-only, tested in
+CI, on Windows and in MetaEditor, and fail closed on every unverifiable input.
+**Phase 2: NOT ready to start** until Omar (1) confirms with FTMO which account/server is his
+(docs/ACCOUNT_VERIFICATION.md), (2) decides which account profile TITAN targets (the shipped
+profile is the $100k 2-Step; the trial is $10k), (3) re-verifies the rules for the FTMO entity
+that sold the account (FTMO US via OANDA vs ftmo.com), and (4) verifies and pins XAUUSD.sim if
+that account uses it.
+
 ## Not tested / unresolved
 - **No FTMO MetaTrader 5 is installed on Omar's PC** (found: generic MetaQuotes, OANDA, STARTRADER). Compile and unit tests ran in the generic terminal on a MetaQuotes demo; FTMO server/login/spec detection hasn't happened.
 - Python connector verified only against a MetaQuotes demo; FTMO server/login, FTMO's XAUUSD spec and FTMO's server UTC offset (and its DST rule) still need `titan.detect` on the FTMO terminal.
 - GitHub Actions: all 4 jobs (Ubuntu/Windows × Python 3.11/3.13) passed on the corrective PR.
 - `titan.detect` doesn't wait for the first quote after adding a symbol to Market Watch (fails closed; re-run works).
-- FTMO trial server name to be confirmed by Omar (terminal shows OANDA-Demo-1).
+- FTMO trial server name to be confirmed by Omar (terminal shows OANDA-Demo-1); FTMO US rules not yet verified.
+- The EA has no XAUUSD.sim exception (blocks on that chart); Python only.
+- `titan.detect` prints the full login and stores it in the local DB (local only, gitignored).
+- Server DST rule (GMT+2 +DST per FTMO US) not modelled: the confirmed offset must be updated at DST changes; a stale offset blocks (fails closed).
 - EA not yet attached to a chart; status file, file logs and on-chart health unverified.
 - Server UTC offset and the exact gold symbol name are not in config yet (Phase 2 loads confirmed values).
 
