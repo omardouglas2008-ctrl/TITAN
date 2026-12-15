@@ -95,7 +95,7 @@ trade mode 4. Server clock UTC+2 (earlier run).
 | D21 | `.gitignore` didn't cover local DBs, MT5 `.ini` (can hold `Password=`), keys | Added; `test_repo_hygiene` scans tracked files for secrets/order code and checks ignore rules (runs in CI) |
 
 ### Results
-- Python, Claude's container: **243 passed**. GitHub Actions (Ubuntu + Windows × Python 3.11 + 3.13): **8/8 jobs green, 243 passed each, 0 skipped**.
+- Python, Claude's container: **244 passed**. GitHub Actions (Ubuntu + Windows × Python 3.11 + 3.13): **8/8 jobs green, 0 skipped**.
 - Python, Omar's PC (Windows, Python 3.13.17, plain file copy): **239 passed, 4 skipped** — the 4 are `test_repo_hygiene` (need a git checkout; they run in CI).
 - MQL5, Omar's PC: both programs `0 errors, 1 warnings` (warning 68, version format), 7 headers `0 errors, 0 warnings`, **unit tests 34 passed, 0 failed** (`phase-01-mql5-results.md`).
 - `titan.detect` on the OANDA terminal: exit 2 (XAUUSD.sim not configured → rejected), identity UNVERIFIED, BLOCKED for 6 reasons incl. account size. `--inspect-symbol XAUUSD.sim`: exit 0, REJECTED (`base currency USD is not XAU`), spec printed for verification. NasdaqDay and both terminals untouched.
