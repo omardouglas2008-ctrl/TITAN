@@ -233,3 +233,45 @@ Guardian), which is not approved. Readings chosen, for Omar to confirm:
 - the streak does not reset at the day change: a third loss in a row blocks the rest of that day;
 - a position is losing when price moved against it or its floating P/L (profit + swap) is below
   zero; missing prices count as losing.
+
+## 2026-12-16 (evening) — Packages 1-3 reviewed; next account is a fresh $100k (Omar)
+
+Omar reviewed PR 5 and Packages 1-3. **Packages 4-5 are not authorized**; PR 5 is not merged;
+trading stays disabled; the NasdaqDay project and its files stay untouched.
+
+### Entry-rule readings: confirmed by Omar
+- A trade is a loss when its net result (profit + commission + swap + fees) is negative by at
+  least one cent. Omar wrote "below -$0.01"; the code counts a net result of exactly -$0.01 as a
+  loss too (`net < -0.005`, i.e. at least one cent after rounding to the cent), as documented
+  above. Unchanged; flagged to Omar in case he meant that a one-cent loss is break-even.
+- A break-even trade resets the losing streak.
+- Only TITAN-owned trades count.
+- The streak carries across the FTMO day boundary; after two consecutive losses, new entries are
+  blocked until the next FTMO trading day.
+- A position is losing if price has moved against it or its floating P/L including swap is
+  negative; missing price information counts as losing.
+
+### The trial and the next account
+- The $10k Free Trial is left to expire (by its first deposit, around 2026-12-17 05:18 UTC).
+  TITAN never traded it.
+- Omar will give TITAN a **fresh $100,000 FTMO 2-Step Swing account**. Expected nominal Swing
+  leverage 1:30 (ftmo.com also lists Swing at 1:30, re-read 2026-12-16). Conditions: verify the
+  actual gold symbol, leverage, margin requirements and all broker specifications from the new
+  terminal; never reuse the trial's identity or assume its XAUUSD.sim spec; keep the $100k profile
+  separate from the trial profile; fresh identity verification and exclusivity audit; preserve
+  all risk limits; live trading disabled.
+- Done (PR 5): `config/ftmo_2step_swing_100k.json` gets `product` (status AWAITING_ACCOUNT,
+  provider not assumed), `account.expected_leverage = 30`, no identity, no symbol pin, and a
+  `verification` block with six items (account identity, server UTC offset, leverage, gold symbol
+  spec, margin, exclusivity audit), all PENDING. Health blocks until the block is VERIFIED;
+  the loader refuses VERIFIED with pending items or without a pin and leverage; codegen refuses an
+  unverified profile. FTMO 2-Step objectives re-read 2026-12-16 on ftmo.com and ftmo.oanda.com:
+  10% / 5% targets, 5% daily from the 00:00 CE(S)T balance, 10% static, 4 minimum days. Limits
+  unchanged. Procedure: `docs/ACCOUNT_VERIFICATION.md` (New $100k account).
+- To verify margin from the terminal, the read-only connector may now call `order_calc_margin`.
+  It only calculates the margin a hypothetical order would need; `order_send` and `order_check`
+  stay unreachable and tests prove it. `titan.detect --inspect-symbol` prints margin for 1.00 lot
+  buy and sell, the leverage that implies on the symbol, and the stop-out levels.
+- Not done yet: the daily evaluation reports (Package 3) run on profiles with an `evaluation`
+  block; the $100k profile has none. Its objective would be the Challenge itself (10%, 4 days, no
+  time limit, no shadow). Added when Omar wants reports for that account.

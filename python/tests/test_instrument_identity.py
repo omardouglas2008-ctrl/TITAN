@@ -33,6 +33,7 @@ assert set(PIN) == PINNED_SPEC_KEYS
 
 def cfg(*, symbol="XAUUSD.sim", allow=True, pin=PIN, account=True, offset=7200, capital=None):
     raw = copy.deepcopy(BASE)
+    raw.pop("verification")  # generic health mechanics; the new-account sign-off gate is tested in test_100k_profile.py
     raw["instrument"].update(symbol=symbol, allow_usd_base_currency=allow,
                              expected_spec=copy.deepcopy(pin))
     if account:

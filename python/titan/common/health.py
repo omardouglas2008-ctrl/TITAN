@@ -66,6 +66,15 @@ def evaluate_health(*, cfg: RiskConfig, terminal_connected: bool,
         check("account_size_matches", lo < account.balance <= hi,
               f"balance {account.balance:.2f} outside {lo:.0f}-{hi:.0f} for the "
               f"{cfg.initial_capital:.0f} profile: not the configured account")
+        if cfg.expected_leverage is not None:
+            check("leverage_matches", account.leverage == cfg.expected_leverage,
+                  f"account leverage 1:{account.leverage} differs from the expected "
+                  f"1:{cfg.expected_leverage}: Omar confirms the real value before the profile "
+                  "is changed")
+    if cfg.verification_status is not None:
+        check("account_verified", cfg.verification_status == "VERIFIED",
+              "new-account verification not finished (pending: "
+              f"{', '.join(cfg.verification_pending)}); see docs/ACCOUNT_VERIFICATION.md")
     expected = None
     if spec is not None and cfg.instrument_symbol is not None:
         check("symbol_configured", spec.name == cfg.instrument_symbol,

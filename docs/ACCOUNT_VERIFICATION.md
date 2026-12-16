@@ -5,7 +5,15 @@ FTMO's own records and the result is written into a git-ignored identity file on
 Detection is read-only: TITAN never logs in, never asks for or stores a password, and the
 login number is never committed to GitHub.
 
-## Status (2026-12-16)
+## Status (2026-12-16, evening)
+- **Next account: a fresh $100,000 FTMO 2-Step Swing account** (Omar 2026-12-16 23:12 UTC).
+  Omar lets the $10k Free Trial expire and then gives TITAN the new account. Its profile
+  `config/ftmo_2step_swing_100k.json` is prepared but **verification is PENDING**: health stays
+  BLOCKED and no EA can be generated from it until every item in
+  [New $100k account](#new-100k-account-omar-2026-12-16) is verified and Omar confirms it.
+  Nothing from the trial (identity, XAUUSD.sim pin, broker terms) carries over.
+
+## Earlier status (2026-12-16, $10k trial)
 - **Target profile:** `config/ftmo_us_free_trial_2step_swing_10k.json` — Omar's $10k FTMO US
   Free Trial (Omar 2026-12-15: "10k, the 100k is passed"). `titan.detect` now defaults to it.
   The $100k profile is kept unchanged for later.
@@ -113,6 +121,52 @@ Where the pinned values come from:
 Even when pinned, every run re-checks: description/path must say gold, contract must be 100 oz,
 tick value = contract × tick size, digits/point, volume limits, calc mode, margin currency, and
 an exact match with the pinned values. Any drift → REJECTED, logged with the reasons, BLOCKED.
-The MQL5 EA does not implement the exception yet: on an `XAUUSD.sim` chart it reports BLOCKED
-(`base_currency_not_XAU`). That has to be built (with the same pin) before any Strategy Tester
-run on `XAUUSD.sim`.
+Since 2026-12-16 (Package 1) the MQL5 EA applies the same pin: `python -m titan.codegen`
+compiles the profile's 14 pinned fields into the EA, and both sides return the same problem codes
+for 46 shared cases.
+
+## New $100k account (Omar 2026-12-16)
+Omar's conditions: verify the actual gold symbol, leverage, margin requirements and every broker
+specification **from the new terminal**; don't reuse the trial's identity or assume its
+`XAUUSD.sim` spec; keep the $100k profile separate; fresh identity verification and exclusivity
+audit; risk limits unchanged; live trading disabled.
+
+What enforces it:
+- The profile's `verification` block lists six items, all `PENDING`. Health reports
+  `account_verified` = false (BLOCKED) until `status` is `VERIFIED`, and the loader refuses
+  `VERIFIED` while any item is pending, or without a pinned gold symbol and an expected leverage.
+- `python -m titan.codegen --profile` refuses a profile whose verification isn't `VERIFIED`, so the
+  EA can't be built from an unverified account. The EA in the repo is still built from the trial
+  profile, and its server/login inputs block it on any other account.
+- `account.expected_leverage = 30` (Omar's nominal Swing leverage). Every run compares it with the
+  terminal; another value blocks until Omar confirms the real one.
+- The identity file is per profile (`config/local/ftmo_2step_swing_100k.account.json`); the trial's
+  file names another profile and is refused.
+
+**Before logging in:** use an MT5 terminal with **no other EA attached** (a separate install or a
+fresh data folder). EAs on a terminal's charts keep running when the terminal switches accounts,
+so logging the new account into the terminal where NasdaqDay is attached would let it trade the
+new account. The exclusivity audit would catch it, but only afterwards.
+
+Steps (all read-only; nothing is traded, nothing changes in the terminal):
+
+| # | Item | How | Omar confirms against |
+|---|---|---|---|
+| 1 | account_identity | `python -m titan.detect --config ..\config\ftmo_2step_swing_100k.json --terminal-path "<new terminal>\terminal64.exe"` prints server, login, company, currency, balance, margin mode | FTMO Client Area → Credentials: login, server, account type ($100k, 2-Step, Swing, phase), provider (FTMO or FTMO US) |
+| 2 | server_utc_offset | same run, "Estimated server UTC offset" while the market is open | FTMO's stated server time (GMT+2 with DST so far) |
+| 3 | leverage | same run, "Leverage: 1:N (expected 1:30 -> MATCH/MISMATCH)" | Client Area / FTMO account specification |
+| 4 | gold_symbol_spec | the run lists "Gold-named symbols on this terminal"; then `--inspect-symbol <name>` prints the full spec and the 14-field block to pin | FTMO's symbol list / card for that symbol (contract size, digits, volume limits) |
+| 5 | margin | the same `--inspect-symbol` run prints margin for 1.00 lot buy and sell at the current quote, the leverage that implies on gold, and the margin-call / stop-out levels (calculation only, nothing is sent) | FTMO's card for the symbol (leverage or margin %) |
+| 6 | exclusivity_audit | drag Scripts → TITAN → TITAN_AccountAudit onto a chart of the new terminal, then `python -m titan.audit --config ..\config\ftmo_2step_swing_100k.json --terminal-path ... --since <account start>` | verdict EXCLUSIVE: no other positions, orders, trades or EAs |
+
+After Omar confirms each item:
+1. The identity file is written on his PC with the five identity fields (never committed).
+2. The confirmed spec is pinned in the profile (`instrument.symbol`, `expected_spec`, and
+   `allow_usd_base_currency` only if the symbol reports base USD), with the margin findings as
+   information; `expected_leverage` changes only if Omar confirms another value.
+3. Each item is set to `VERIFIED`, then `status` to `VERIFIED`, in a reviewed commit.
+4. `python -m titan.codegen --profile ..\config\ftmo_2step_swing_100k.json` rebuilds the EA's pin;
+   the EA is compiled and its unit tests run on Omar's PC; `titan.detect` must then say Health OK.
+
+Trading stays disabled throughout: no order code exists, and Packages 4-5 (Risk Guardian, tester
+validation) need Omar's separate approval.

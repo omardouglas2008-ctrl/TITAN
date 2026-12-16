@@ -89,6 +89,12 @@ def mql_bool(value: object) -> str:
 def profile_pin(profile_path: Path = DEFAULT_PROFILE) -> dict:
     """The instrument pin of a profile: {profile, symbol, allow_usd_base_currency, expected_spec}."""
     raw = json.loads(Path(profile_path).read_text(encoding="utf-8"))
+    block = raw.get("verification")
+    status = block.get("status") if isinstance(block, dict) else None
+    if "verification" in raw and status != "VERIFIED":
+        # A new account's profile builds no EA until Omar has verified it on that terminal.
+        raise CodegenError(f"{Path(profile_path).name}: verification status is {status!r}, not "
+                           "VERIFIED; the EA can't be generated from an unverified account profile")
     inst = raw["instrument"]
     return {"profile": raw["profile"], "symbol": inst["symbol"],
             "allow_usd_base_currency": inst["allow_usd_base_currency"],

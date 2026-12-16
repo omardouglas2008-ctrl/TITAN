@@ -73,6 +73,7 @@ def test_gitignore_protects_local_files():
     for p in ["data/titan.db", "logs/titan.jsonl", "backups/titan-1.db", ".env", "x/startup.ini",
               "python/.venv/x.py", "titan_unittest.ini",
               "config/local/ftmo_us_free_trial_2step_swing_10k.account.json",
+              "config/local/ftmo_2step_swing_100k.account.json",
               "reports/exclusivity-20261217T150000Z.json", "reports/actual-2026-12-17.md"]:
         assert ignored(p), p
     for p in ["python/titan/data/mt5_connector.py", "config/ftmo_2step_swing_100k.json",

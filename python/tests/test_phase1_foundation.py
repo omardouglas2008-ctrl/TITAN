@@ -23,6 +23,7 @@ NOW_MS = 1_765_620_030_000
 
 def confirmed_cfg(server="FTMO-Demo", login=123456):
     raw = json.loads(CFG_PATH.read_text(encoding="utf-8"))
+    raw.pop("verification")  # generic health mechanics; the new-account sign-off gate is tested in test_100k_profile.py
     raw["account"]["expected_server"], raw["account"]["expected_login"] = server, login
     raw["account"]["identity_verified_by"], raw["account"]["identity_source"] = "test", "test fixture"
     return parse_risk_config(raw)

@@ -15,6 +15,13 @@ RISK_CEIL_PCT = 0.50
 OPEN_RISK_ABS_CEIL_PCT = 1.00  # Omar 2026-12-13: absolute ceiling, raising to it needs approval
 VALID_WEEKEND_POLICIES = {"NEVER", "STRATEGY_OPT_IN"}
 VALID_AI_POLICIES = {"FAIL_CLOSED"}  # directive 2: no trade-without-AI mode
+# New-account verification (Omar 2026-12-16, $100k account): every item is checked on the new
+# terminal and confirmed by Omar before the profile may be marked VERIFIED. Until then health
+# is BLOCKED and the EA can't be generated from the profile.
+VERIFICATION_ITEMS = ("account_identity", "server_utc_offset", "leverage", "gold_symbol_spec",
+                      "margin", "exclusivity_audit")
+VERIFICATION_STATES = {"PENDING", "VERIFIED"}
+MAX_LEVERAGE = 1000
 
 
 class ConfigError(ValueError):
@@ -55,6 +62,11 @@ class RiskConfig:
     instrument_allow_usd_base: bool = False
     instrument_expected_spec: dict | None = None
     profile: str = ""
+    # Account leverage Omar expects (e.g. 30 for a Swing account); checked against the terminal
+    expected_leverage: int | None = None
+    # None = profile has no verification block (no gate); else PENDING/VERIFIED
+    verification_status: str | None = None
+    verification_pending: tuple[str, ...] = ()
 
     @property
     def instrument_pin_sha256(self) -> str:
@@ -135,8 +147,10 @@ def parse_risk_config(raw: dict) -> RiskConfig:
             instrument_allow_usd_base=raw["instrument"]["allow_usd_base_currency"],
             instrument_expected_spec=raw["instrument"]["expected_spec"],
             profile=str(raw.get("profile", "")),
+            expected_leverage=raw["account"].get("expected_leverage"),
+            **_parse_verification(raw.get("verification")),
         )
-    except (KeyError, TypeError) as exc:
+    except (KeyError, TypeError, AttributeError) as exc:
         raise ConfigError(f"missing or malformed field: {exc}") from exc
 
     _require(cfg.initial_capital > 0, "initial_capital must be positive")
@@ -184,6 +198,24 @@ def parse_risk_config(raw: dict) -> RiskConfig:
     return cfg
 
 
+def _parse_verification(block: object) -> dict:
+    """Profile `verification` block -> RiskConfig fields. Absent = no gate (older profiles)."""
+    if block is None:
+        return {}
+    _require(isinstance(block, dict), "verification must be an object")
+    status, items = block.get("status"), block.get("items")
+    _require(status in VERIFICATION_STATES,
+             f"verification.status must be one of {sorted(VERIFICATION_STATES)}")
+    _require(isinstance(items, dict) and set(items) == set(VERIFICATION_ITEMS),
+             f"verification.items must list exactly {list(VERIFICATION_ITEMS)}")
+    bad = sorted(k for k, v in items.items() if v not in VERIFICATION_STATES)
+    _require(not bad, f"verification.items {bad} must be PENDING or VERIFIED")
+    pending = tuple(k for k in VERIFICATION_ITEMS if items[k] != "VERIFIED")
+    _require(status == "PENDING" or not pending,
+             f"verification.status VERIFIED while items are pending: {list(pending)}")
+    return {"verification_status": status, "verification_pending": pending}
+
+
 def _validate_identity(cfg: RiskConfig) -> None:
     """Account/instrument identity fields: all-or-nothing, typed, and never self-confirmed."""
     from titan.common.models import PINNED_SPEC_KEYS  # local import: models has no config deps
@@ -200,6 +232,15 @@ def _validate_identity(cfg: RiskConfig) -> None:
     else:
         _require(cfg.identity_verified_by is None,
                  "identity_verified_by set without expected_server/login")
+    lev = cfg.expected_leverage
+    _require(lev is None or (type(lev) is int and 1 <= lev <= MAX_LEVERAGE),
+             f"account.expected_leverage must be null or a whole number 1-{MAX_LEVERAGE} (1:N)")
+    if cfg.verification_status == "VERIFIED":
+        # Identity and offset live in Omar's local identity file and are checked by health;
+        # the committed parts of a verified account must be complete here.
+        _require(lev is not None, "a VERIFIED profile needs account.expected_leverage")
+        _require(cfg.instrument_symbol is not None and cfg.instrument_expected_spec is not None,
+                 "a VERIFIED profile needs a pinned instrument (symbol + expected_spec)")
     off = cfg.server_utc_offset_s
     _require(off is None or (type(off) is int and off % 900 == 0 and abs(off) <= 14 * 3600),
              "server_utc_offset_s must be null or whole quarter-hours within +-14h")

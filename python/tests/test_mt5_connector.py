@@ -27,7 +27,7 @@ def conn(**kw):
 
 # ---------- read-only guarantees ----------
 
-@pytest.mark.parametrize("fn", ["order_send", "order_check", "order_calc_margin", "position_close",
+@pytest.mark.parametrize("fn", ["order_send", "order_check", "order_send_async", "position_close",
                                 "Buy", "Sell", "Close", "history_orders_get", "market_book_add"])
 def test_trading_functions_unreachable_through_connector(fn):
     fake = FakeMT5()
@@ -99,6 +99,7 @@ def test_disconnected_terminal_detected_and_blocks_health():
     c = conn(connected=False)
     assert c.terminal_connected() is False
     raw = json.loads(CFG_PATH.read_text(encoding="utf-8"))
+    raw.pop("verification")  # generic health mechanics; the new-account sign-off gate is tested in test_100k_profile.py
     raw["account"]["expected_server"], raw["account"]["expected_login"] = "FTMO-Demo", 123456
     raw["account"]["identity_verified_by"], raw["account"]["identity_source"] = "test", "test fixture"
     acc, spec, tick = c.account(), c.symbol_spec("XAUUSD"), c.last_tick("XAUUSD")
@@ -274,6 +275,7 @@ def test_offset_estimate_rejects_absurd_values():
 
 def _health(tick_ms, now_ms, offset):
     raw = json.loads(CFG_PATH.read_text(encoding="utf-8"))
+    raw.pop("verification")  # generic health mechanics; the new-account sign-off gate is tested in test_100k_profile.py
     raw["account"]["expected_server"], raw["account"]["expected_login"] = "FTMO-Demo", 123456
     raw["account"]["identity_verified_by"], raw["account"]["identity_source"] = "test", "test fixture"
     c = conn(tick_time_msc=tick_ms)
@@ -320,6 +322,7 @@ def test_detect_exit_code_one_when_read_but_unconfirmed(monkeypatch, tmp_path, c
 def test_detect_exit_code_zero_when_confirmed(monkeypatch, tmp_path, capsys):
     from titan import detect
     raw = json.loads(CFG_PATH.read_text(encoding="utf-8"))
+    raw.pop("verification")  # generic health mechanics; the new-account sign-off gate is tested in test_100k_profile.py
     raw["account"].update(expected_server="FTMO-Demo", expected_login=123456,
                           identity_verified_by="test", identity_source="fixture",
                           server_utc_offset_s=7200)

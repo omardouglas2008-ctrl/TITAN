@@ -26,7 +26,7 @@ from pathlib import Path
 from titan.common.config import ConfigError, RiskConfig, default_account_file, load_risk_config
 from titan.common.health import evaluate_health
 from titan.common.logging_setup import setup_logging
-from titan.common.models import HealthState, SymbolSpec
+from titan.common.models import HealthState, SymbolSpec, instrument_pin_sha256
 from titan.data.mt5_connector import MT5Connector, MT5Unavailable, estimate_server_utc_offset_s
 from titan.storage import db as dbmod
 
@@ -43,6 +43,19 @@ def _pin_snippet(spec: SymbolSpec) -> dict:
     return {k: getattr(spec, k) for k in sorted(PINNED_SPEC_KEYS)}
 
 
+def _print_margin(m) -> None:
+    lev = lambda x: "n/a (quote not in account currency)" if x is None else f"1:{x:.2f}"
+    print(f"=== Margin (read-only calculation, nothing sent): {m.symbol} ===")
+    print(f"Account leverage: 1:{m.account_leverage}  Stop-out: margin call {m.margin_call_level:g}, "
+          f"stop-out {m.stop_out_level:g} ({m.stop_out_mode})")
+    print(f"1.00 lot buy  @ {m.price_buy}: margin {m.margin_buy_1lot:.2f} {m.account_currency} "
+          f"-> leverage on this symbol {lev(m.implied_leverage_buy)}")
+    print(f"1.00 lot sell @ {m.price_sell}: margin {m.margin_sell_1lot:.2f} {m.account_currency} "
+          f"-> leverage on this symbol {lev(m.implied_leverage_sell)}")
+    print(f"Symbol margin fields: initial {m.margin_initial:g}, maintenance {m.margin_maintenance:g}, "
+          f"hedged {m.margin_hedged:g} (0 = the broker uses margin rates instead)")
+
+
 def _inspect(mt5: MT5Connector, name: str, cfg: RiskConfig, account_currency: str | None) -> int:
     spec = mt5.inspect_symbol(name)
     expected = cfg.instrument_expected_spec if name == cfg.instrument_symbol else None
@@ -53,6 +66,13 @@ def _inspect(mt5: MT5Connector, name: str, cfg: RiskConfig, account_currency: st
     print("If Omar verifies this against the broker/FTMO instrument list, this is the block to pin "
           "as instrument.expected_spec:")
     print(json.dumps(_pin_snippet(spec), indent=2))
+    print(f"Pin fingerprint if pinned unchanged in this profile: "
+          f"{instrument_pin_sha256(cfg.profile, name, spec.currency_base.upper() == 'USD', _pin_snippet(spec))}")
+    try:
+        _print_margin(mt5.margin_info(name, wait_s=TICK_WAIT_S))
+    except MT5Unavailable as exc:
+        print(f"Margin: UNAVAILABLE ({exc}); can't be verified from this run")
+        return EXIT_MT5
     return EXIT_OK
 
 
@@ -87,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_DB
 
     mt5 = MT5Connector()
-    account = spec = tick = est_offset_s = None
+    account = spec = tick = est_offset_s = gold_named = None
     connected = False
     errors: list[str] = []
     now_ms = int(time.time() * 1000)
@@ -109,6 +129,11 @@ def main(argv: list[str] | None = None) -> int:
     except MT5Unavailable as exc:
         errors.append(str(exc))
         log.error("mt5 detection failed", extra={"data": {"error": str(exc)}})
+        if spec is None:
+            try:
+                gold_named = mt5.gold_named_symbols()
+            except MT5Unavailable:
+                gold_named = None
     finally:
         mt5.shutdown()
 
@@ -137,12 +162,21 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Account identity file: {account_file or 'none (identity unverified)'}")
     print(f"Instrument pin: {cfg.instrument_symbol or 'none'} sha256 {cfg.instrument_pin_sha256} "
           "(the EA logs the same value at start if it was built from this profile)")
+    if cfg.verification_status is not None:
+        print(f"New-account verification: {cfg.verification_status}"
+              + (f" (pending: {', '.join(cfg.verification_pending)})" if cfg.verification_pending else ""))
     for e in errors:
         print(f"ERROR: {e}")
+    if gold_named is not None:
+        print("Gold-named symbols on this terminal (inspect each with --inspect-symbol NAME): "
+              + (", ".join(gold_named) or "none"))
     if account is not None:
         print(f"Server: {account.server}\nLogin: {account.login}\nCompany: {account.company}")
         print(f"Margin mode: {account.margin_mode.value} -> {report.execution_mode.value}")
-        print(f"Currency: {account.currency}  Leverage: 1:{account.leverage}")
+        print(f"Currency: {account.currency}  Leverage: 1:{account.leverage}"
+              + ("" if cfg.expected_leverage is None else
+                 f" (expected 1:{cfg.expected_leverage} -> "
+                 f"{'MATCH' if account.leverage == cfg.expected_leverage else 'MISMATCH'})"))
         print(f"Balance: {account.balance:.2f}  Equity: {account.equity:.2f}")
         if not cfg.account_confirmed:
             print("Account identity: UNVERIFIED - not treated as the FTMO account "

@@ -1,12 +1,26 @@
 {
   "schema_version": 1,
   "profile": "FTMO_2STEP_SWING_100K",
-  "verified_on": "2026-12-13",
+  "verified_on": "2026-12-16",
   "sources": [
     "https://ftmo.com/en/trading-objectives/",
+    "https://ftmo.oanda.com/trading-objectives/",
+    "https://ftmo.com/faq/what-is-the-swing-account-type-and-how-does-it-work/",
     "https://ftmo.com/en/faq/ftmo-account/",
     "https://ftmo.com/en/faq/ftmo-swing-account-type/"
   ],
+  "product": {
+    "provider": null,
+    "provider_note": "To be read from the new account (FTMO or FTMO US / OANDA) and confirmed by Omar; not assumed.",
+    "type": "CHALLENGE",
+    "challenge": "2-Step",
+    "account_type": "Swing",
+    "phase": "FTMO Challenge (phase 1), then Verification (phase 2)",
+    "status": "AWAITING_ACCOUNT",
+    "requested_by": "Omar",
+    "requested_on": "2026-12-16T23:12Z",
+    "note": "Omar 2026-12-16: TITAN gets a fresh $100,000 FTMO 2-Step Swing account after the $10k Free Trial expires. Separate from the trial profile (config/ftmo_us_free_trial_2step_swing_10k.json): no identity, symbol pin or broker spec is carried over from the trial."
+  },
   "ftmo": {
     "initial_capital": 100000.0,
     "currency": "USD",
@@ -27,7 +41,10 @@
     "min_trading_days": 4,
     "news_restriction": false,
     "weekend_holding_allowed": true,
-    "nominal_leverage": "1:30 (Swing; per-asset leverage for XAUUSD unverified)"
+    "nominal_leverage": "1:30 (Swing; ftmo.com FAQ 2026-12-16, and Omar expects 1:30). Gold's own margin requirement is read from the new terminal, never assumed (FTMO US listed its XAUUSD.sim at 1:20 on Swing).",
+    "daily_loss_first_day_basis": "initial_capital",
+    "trading_day_definition": "a day (00:00:00-23:59:59 CE(S)T) on which at least one position is opened",
+    "time_limit": null
   },
   "internal": {
     "daily_loss_stop_pct": 3.0,
@@ -55,7 +72,8 @@
   "approved": {
     "by": "Omar",
     "on": "2026-12-13",
-    "record": "docs/DECISIONS.md"
+    "record": "docs/DECISIONS.md",
+    "note": "Internal limits are the approved percentages, unchanged (Omar 2026-12-16: preserve all existing risk limits)."
   },
   "account": {
     "expected_server": null,
@@ -63,13 +81,28 @@
     "identity_verified_by": null,
     "identity_source": null,
     "server_utc_offset_s": null,
-    "note": "Detected read-only by the EA/titan.detect. Health stays BLOCKED until Omar confirms the server/login against FTMO's own credentials (docs/ACCOUNT_VERIFICATION.md) and they are written here with who/where it was verified. Never store a password here."
+    "expected_leverage": 30,
+    "expected_leverage_source": "Omar 2026-12-16: nominal Swing leverage 1:30. health blocks if the terminal shows another value; Omar confirms the real value before this is changed.",
+    "note": "Left empty on purpose: a fresh identity verification is required (Omar 2026-12-16). The trial's identity does not apply. Omar's confirmed identity goes in config/local/ftmo_2step_swing_100k.account.json on his PC (git-ignored; see docs/ACCOUNT_VERIFICATION.md). Never store a password here."
   },
   "instrument": {
     "symbol": null,
     "allow_usd_base_currency": false,
     "expected_spec": null,
-    "note": "Decision 2026-12-15: a USD-base gold symbol (e.g. XAUUSD.sim) is accepted only when named here, allow_usd_base_currency is true and expected_spec pins its broker metadata, confirmed by Omar. Auto-detection never accepts it."
+    "note": "No symbol pinned yet. Omar 2026-12-16: verify the actual gold symbol and every broker specification on the new terminal; the trial's XAUUSD.sim pin does not apply. After Omar confirms the values from titan.detect --inspect-symbol, they are pinned here (14 fields). A USD-base symbol (e.g. XAUUSD.sim) also needs allow_usd_base_currency (decision 2026-12-15)."
+  },
+  "verification": {
+    "status": "PENDING",
+    "items": {
+      "account_identity": "PENDING",
+      "server_utc_offset": "PENDING",
+      "leverage": "PENDING",
+      "gold_symbol_spec": "PENDING",
+      "margin": "PENDING",
+      "exclusivity_audit": "PENDING"
+    },
+    "procedure": "docs/ACCOUNT_VERIFICATION.md, section 'New $100k account'",
+    "note": "Omar 2026-12-16: fresh identity verification and exclusivity audit, actual symbol, leverage, margin and all broker specs read from the new terminal. Each item becomes VERIFIED only after Omar confirms it; status VERIFIED only when every item is. Until then health is BLOCKED and the EA can't be generated from this profile."
   },
   "live_trading_enabled": false,
   "payout_planning": {

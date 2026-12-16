@@ -64,6 +64,8 @@ distance to the daily and max loss limits, target progress, trading days, open r
 trades, win rate, profit factor, max drawdown, results per strategy or source, exclusivity, and
 rule violations or near-breaches (including TITAN's stricter internal levels).
 
+The reports need a profile with an `evaluation` block. Only the $10k trial profile has one; the $100k Challenge profile (next account, Omar 2026-12-16) gets its own objective set when Omar wants reports for it.
+
 Limits of the reports: TITAN sees equity only at recorded snapshots (each run records one) and
 whenever no position is open. FTMO watches equity continuously and its Account MetriX is
 authoritative. The reports never feed risk, entries, strategy choice or position sizing.

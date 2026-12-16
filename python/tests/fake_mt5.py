@@ -17,8 +17,13 @@ class FakeMT5:
                  init_ok=True, tick_time_msc=1_765_620_000_000, trade_mode=4, connected=True,
                  account=True, currency="USD", spec_overrides=None, tick_overrides=None,
                  symbol_currencies=None, raise_on=None, balance=100000.0, equity=99950.0,
-                 positions=(), orders=(), deals=(), none_for=None, last_error_code=-10004):
+                 positions=(), orders=(), deals=(), none_for=None, last_error_code=-10004,
+                 leverage=30, margin_rate=1.5, account_overrides=None):
         self.balance, self.equity = balance, equity
+        # margin = lots x contract x price / leverage x rate (FTMO US gold: 1.5 -> 1:20 on 1:30)
+        self.leverage, self.margin_rate = leverage, margin_rate
+        self.account_overrides = account_overrides or {}
+        self.margin_requests = []
         # Read-only account records (lists of dicts in MT5 field names; see position()/order()/deal()).
         self.positions, self.orders, self.deals = list(positions), list(orders), list(deals)
         self.none_for = none_for or set()          # functions that return None (MT5 failure)
@@ -56,10 +61,12 @@ class FakeMT5:
         self._maybe_raise("account_info")
         if not self.has_account:
             return None
-        return SimpleNamespace(login=self.login, server=self.server, company="FTMO S.R.O.",
-                               currency=self.currency, margin_mode=self.margin_mode, leverage=30,
-                               balance=self.balance, equity=self.equity, trade_allowed=True,
-                               trade_expert=True)
+        d = dict(login=self.login, server=self.server, company="FTMO S.R.O.",
+                 currency=self.currency, margin_mode=self.margin_mode, leverage=self.leverage,
+                 balance=self.balance, equity=self.equity, trade_allowed=True,
+                 trade_expert=True, margin_so_mode=0, margin_so_call=100.0, margin_so_so=50.0)
+        d.update(self.account_overrides)
+        return SimpleNamespace(**d)
 
     def _currencies(self, name):
         return self.symbol_currencies.get(name, ("XAU", "USD"))
@@ -70,7 +77,8 @@ class FakeMT5:
             return None
         base, profit = self._currencies(name)
         d = dict(GOLD, name=name, trade_mode=self.trade_mode, currency_base=base,
-                 currency_profit=profit)
+                 currency_profit=profit, margin_initial=0.0, margin_maintenance=0.0,
+                 margin_hedged=50.0)
         d.update(self.spec_overrides)
         return SimpleNamespace(**d)
 
@@ -110,6 +118,15 @@ class FakeMT5:
         if "history_deals_get" in self.none_for:
             return None
         return tuple(SimpleNamespace(**r) for r in self.deals if date_from <= r["time"] <= date_to)
+
+    # Pure calculation in the real package (sends nothing): margin a hypothetical order needs.
+    def order_calc_margin(self, action, symbol, volume, price):
+        self._maybe_raise("order_calc_margin")
+        self.margin_requests.append((action, symbol, volume, price))
+        if "order_calc_margin" in self.none_for or symbol not in self.symbols:
+            return None
+        contract = self.spec_overrides.get("trade_contract_size", GOLD["trade_contract_size"])
+        return round(volume * contract * price / self.leverage * self.margin_rate, 2)
 
     # Trading functions of the real package: must never be reached in Phase 1.
     def _trade(self, name):

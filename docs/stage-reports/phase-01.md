@@ -180,6 +180,23 @@ chart, EA or position touched, NasdaqDay untouched):
     Exclusivity NOT_EXCLUSIVE because no verified audit exists yet.
   - Reports stay on the PC under `reports/` (git-ignored; they hold the unmasked login).
 
+## Addendum 2026-12-16 (c) — $100k account prepared for verification (Omar)
+Omar reviewed Packages 1-3, confirmed the entry-rule readings, and chose a fresh $100,000 FTMO
+2-Step Swing account as TITAN's next account (the $10k trial is left to expire). Packages 4-5 are
+not authorized. Details: `docs/DECISIONS.md` (2026-12-16 evening), procedure:
+`docs/ACCOUNT_VERIFICATION.md` (New $100k account).
+
+| # | Change | Why |
+|---|---|---|
+| D34 | `$100k` profile: `verification` block (6 items, all PENDING), `expected_leverage` 30, `product` AWAITING_ACCOUNT, no identity, no pin; objectives re-read | Fresh verification of everything on the new terminal; nothing carried over from the trial |
+| D35 | Health check `account_verified` (blocks until VERIFIED) and `leverage_matches`; loader refuses VERIFIED with pending items or without pin/leverage | Fail closed until Omar signs off |
+| D36 | Codegen refuses an unverified profile | No EA from an unverified account |
+| D37 | Read-only `order_calc_margin` (calculation only) + `titan.detect --inspect-symbol` margin, implied gold leverage, stop-out levels; detect lists gold-named symbols | Omar: verify margin requirements from the terminal |
+
+Results: **524 Python tests pass** on 3.11 and 3.13 (42 new in `test_100k_profile.py`).
+No MQL5 file changed (generated files unchanged, `codegen --check` exit 0), so no new PC compile
+was needed.
+
 ## Not tested / unresolved
 - **No FTMO MetaTrader 5 is installed on Omar's PC** (found: generic MetaQuotes, OANDA, STARTRADER). Compile and unit tests ran in the generic terminal on a MetaQuotes demo; FTMO server/login/spec detection hasn't happened.
 - Python connector verified only against a MetaQuotes demo; FTMO server/login, FTMO's XAUUSD spec and FTMO's server UTC offset (and its DST rule) still need `titan.detect` on the FTMO terminal.

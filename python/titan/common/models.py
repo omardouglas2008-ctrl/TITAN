@@ -219,6 +219,30 @@ def instrument_pin_sha256(profile: str, symbol: str | None, allow_usd_base: bool
 
 
 @dataclass(frozen=True)
+class MarginInfo:
+    """What the terminal says one lot of a symbol costs in margin, read-only (new-account
+    verification, Omar 2026-12-16). Prices are the quote used for the calculation; implied
+    leverage = notional / margin, None when the notional isn't in the account currency."""
+    symbol: str
+    account_currency: str
+    account_leverage: int
+    stop_out_mode: str              # "percent" or "money", as MT5 reports it
+    margin_call_level: float
+    stop_out_level: float
+    contract_size: float
+    price_buy: float
+    price_sell: float
+    margin_buy_1lot: float
+    margin_sell_1lot: float
+    notional_buy_1lot: float | None
+    implied_leverage_buy: float | None
+    implied_leverage_sell: float | None
+    margin_initial: float           # symbol_info fields, often 0 when the broker uses rates
+    margin_maintenance: float
+    margin_hedged: float
+
+
+@dataclass(frozen=True)
 class TickSnapshot:
     time_msc: int
     bid: float

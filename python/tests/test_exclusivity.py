@@ -100,7 +100,8 @@ def test_read_only_allow_list_is_exactly_this():
     assert READ_ONLY_FUNCTIONS == {
         "initialize", "shutdown", "last_error", "version", "terminal_info", "account_info",
         "symbols_get", "symbol_info", "symbol_select", "symbol_info_tick",
-        "positions_get", "orders_get", "history_deals_get"}
+        "positions_get", "orders_get", "history_deals_get",
+        "order_calc_margin"}   # calculation only (new-account margin check, 2026-12-16)
 
 
 def connected(**kw):

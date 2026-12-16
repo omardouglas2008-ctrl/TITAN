@@ -30,7 +30,8 @@ from datetime import datetime
 from dataclasses import asdict
 from typing import Any
 
-from titan.common.models import _GOLD_NAME_RE, AccountSnapshot, MarginMode, SymbolSpec, TickSnapshot
+from titan.common.models import (_GOLD_NAME_RE, AccountSnapshot, MarginInfo, MarginMode,
+                                 SymbolSpec, TickSnapshot)
 from titan.common.records import (Deal, OpenPosition, PendingOrder, deal_from_mt5, order_from_mt5,
                                   position_from_mt5, sort_deals, utc_to_server_epoch_s)
 
@@ -50,11 +51,16 @@ class AmbiguousSymbol(MT5Unavailable):
 # positions_get / orders_get / history_deals_get only read (Package 2, approved 2026-12-16: the
 # exclusivity audit and the evaluation reports need them). Nothing here can send, modify or
 # close an order or position.
+# order_calc_margin only computes the margin a hypothetical order would need; it sends nothing
+# and changes nothing (Omar 2026-12-16: verify the new account's margin requirements from the
+# terminal). order_send and order_check stay unreachable.
 READ_ONLY_FUNCTIONS = frozenset({
     "initialize", "shutdown", "last_error", "version", "terminal_info", "account_info",
     "symbols_get", "symbol_info", "symbol_select", "symbol_info_tick",
-    "positions_get", "orders_get", "history_deals_get",
+    "positions_get", "orders_get", "history_deals_get", "order_calc_margin",
 })
+ORDER_TYPE_BUY, ORDER_TYPE_SELL = 0, 1   # MT5 constants, used only for margin calculation
+STOP_OUT_MODES = {0: "percent", 1: "money"}
 RES_S_OK = 1          # MT5 last_error() code for "no error" (an empty result, not a failure)
 # Margin around a history window: MT5 filters by server-clock seconds; TITAN re-filters in UTC.
 HISTORY_MARGIN_S = 2 * 86400
@@ -248,6 +254,72 @@ class MT5Connector:
             raise AmbiguousSymbol(f"several XAUUSD candidates {cands}; set the symbol explicitly")
         log.info("gold symbol %s auto-detected" % cands[0], extra={"data": {"candidates": cands}})
         return cands[0]
+
+    def gold_named_symbols(self) -> list[str]:
+        """Every symbol whose NAME looks like gold vs USD, whatever currencies it reports.
+        For verification output only (Omar picks what to inspect); never an acceptance."""
+        syms = self._call("symbols_get")
+        if syms is None:
+            raise MT5Unavailable(f"symbols_get failed: {self._err()}")
+        names = {str(getattr(s, "name", "")) for s in syms}
+        return sorted(n for n in names if _GOLD_NAME.match(n) or _GOLD_ALIASES.match(n))
+
+    def margin_info(self, name: str, wait_s: float = 0.0) -> MarginInfo:
+        """Margin for 1.00 lot buy and sell at the current quote, plus the account's leverage and
+        stop-out levels. Read-only: order_calc_margin only calculates. Anything missing or
+        non-finite raises MT5Unavailable (nothing is guessed)."""
+        info = self._call("account_info")
+        if info is None:
+            raise MT5Unavailable(f"account_info unavailable: {self._err()}")
+        if not self._call("symbol_select", name, True):
+            raise MT5Unavailable(f"cannot select {name} in Market Watch: {self._err()}")
+        s = self._call("symbol_info", name)
+        if s is None:
+            raise MT5Unavailable(f"symbol_info({name}) unavailable: {self._err()}")
+        tick = self.last_tick(name, wait_s=wait_s)
+        leverage = getattr(info, "leverage", None)
+        mode = STOP_OUT_MODES.get(getattr(info, "margin_so_mode", None))
+        call_lvl, so_lvl = getattr(info, "margin_so_call", None), getattr(info, "margin_so_so", None)
+        contract = getattr(s, "trade_contract_size", None)
+        problems = []
+        if not isinstance(leverage, int) or isinstance(leverage, bool) or leverage <= 0:
+            problems.append(f"account leverage {leverage!r}")
+        if mode is None:
+            problems.append(f"stop-out mode {getattr(info, 'margin_so_mode', None)!r}")
+        for label, v in (("margin call level", call_lvl), ("stop-out level", so_lvl)):
+            if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or v < 0:
+                problems.append(f"{label} {v!r}")
+        if not _finite_pos(contract):
+            problems.append(f"contract size {contract!r}")
+        margins = {}
+        for side, otype, price in (("buy", ORDER_TYPE_BUY, tick.ask), ("sell", ORDER_TYPE_SELL, tick.bid)):
+            m = self._call("order_calc_margin", otype, name, 1.0, price)
+            if not _finite_pos(m):
+                problems.append(f"{side} margin {m!r} ({self._err()})")
+            margins[side] = m
+        sym_margins = {}
+        for f in ("margin_initial", "margin_maintenance", "margin_hedged"):
+            v = getattr(s, f, None)
+            if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or v < 0:
+                problems.append(f"{f} {v!r}")
+            sym_margins[f] = v
+        if problems:
+            raise MT5Unavailable(f"margin data for {name} unusable: " + "; ".join(problems))
+        acct_ccy = str(getattr(info, "currency", "") or "")
+        same_ccy = str(getattr(s, "currency_profit", "")).upper() == acct_ccy.upper() != ""
+        notional_buy = float(contract) * tick.ask if same_ccy else None
+        notional_sell = float(contract) * tick.bid if same_ccy else None
+        return MarginInfo(
+            symbol=name, account_currency=acct_ccy, account_leverage=leverage,
+            stop_out_mode=mode, margin_call_level=float(call_lvl), stop_out_level=float(so_lvl),
+            contract_size=float(contract), price_buy=tick.ask, price_sell=tick.bid,
+            margin_buy_1lot=float(margins["buy"]), margin_sell_1lot=float(margins["sell"]),
+            notional_buy_1lot=notional_buy,
+            implied_leverage_buy=(notional_buy / margins["buy"] if same_ccy else None),
+            implied_leverage_sell=(notional_sell / margins["sell"] if same_ccy else None),
+            margin_initial=float(sym_margins["margin_initial"]),
+            margin_maintenance=float(sym_margins["margin_maintenance"]),
+            margin_hedged=float(sym_margins["margin_hedged"]))
 
     def _usd_base_gold(self, name: str) -> bool:
         if not _GOLD_NAME.match(name):
