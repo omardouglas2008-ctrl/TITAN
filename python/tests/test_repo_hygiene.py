@@ -56,7 +56,9 @@ def test_python_sources_not_ignored():
 
 
 def test_no_order_code_anywhere():
-    pat = re.compile(r"\b(order_send|OrderSend|OrderSendAsync|PositionClose|CTrade)\b\s*[(;]")
+    pat = re.compile(r"\b(order_send|OrderSend|OrderSendAsync|PositionClose|PositionCloseBy|"
+                     r"PositionModify|OrderModify|OrderDelete|CTrade|ChartClose|ChartApplyTemplate)"
+                     r"\b\s*[(;]")
     trade_include = re.compile(r"#include\s*<Trade/")
     hits = [str(f.relative_to(ROOT)) for f in tracked_files()
             if f.suffix in {".py", ".mq5", ".mqh"} and "tests" not in f.parts
@@ -70,7 +72,8 @@ def test_gitignore_protects_local_files():
         return subprocess.run(["git", "check-ignore", "-q", p], cwd=ROOT).returncode == 0
     for p in ["data/titan.db", "logs/titan.jsonl", "backups/titan-1.db", ".env", "x/startup.ini",
               "python/.venv/x.py", "titan_unittest.ini",
-              "config/local/ftmo_us_free_trial_2step_swing_10k.account.json"]:
+              "config/local/ftmo_us_free_trial_2step_swing_10k.account.json",
+              "reports/exclusivity-20261217T150000Z.json", "reports/actual-2026-12-17.md"]:
         assert ignored(p), p
     for p in ["python/titan/data/mt5_connector.py", "config/ftmo_2step_swing_100k.json",
               "config/ftmo_us_free_trial_2step_swing_10k.json"]:

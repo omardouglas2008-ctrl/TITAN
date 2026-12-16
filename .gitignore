@@ -24,3 +24,5 @@ __pycache__/
 .claude/settings.local.json
 # Omar's confirmed account identity (login, server) lives only on his PC
 /config/local/
+# Audit and evaluation reports name the account: they stay on Omar's PC
+/reports/

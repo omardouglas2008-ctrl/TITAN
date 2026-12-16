@@ -16,8 +16,14 @@ class FakeMT5:
     def __init__(self, margin_mode=2, server="FTMO-Demo", login=123456, symbols=("XAUUSD",),
                  init_ok=True, tick_time_msc=1_765_620_000_000, trade_mode=4, connected=True,
                  account=True, currency="USD", spec_overrides=None, tick_overrides=None,
-                 symbol_currencies=None, raise_on=None, balance=100000.0, equity=99950.0):
+                 symbol_currencies=None, raise_on=None, balance=100000.0, equity=99950.0,
+                 positions=(), orders=(), deals=(), none_for=None, last_error_code=-10004):
         self.balance, self.equity = balance, equity
+        # Read-only account records (lists of dicts in MT5 field names; see position()/order()/deal()).
+        self.positions, self.orders, self.deals = list(positions), list(orders), list(deals)
+        self.none_for = none_for or set()          # functions that return None (MT5 failure)
+        self.last_error_code = last_error_code
+        self.history_requests = []
         self.margin_mode, self.server, self.login = margin_mode, server, login
         self.symbols, self.init_ok, self.tick_time_msc = symbols, init_ok, tick_time_msc
         self.trade_mode, self.connected, self.has_account = trade_mode, connected, account
@@ -39,7 +45,8 @@ class FakeMT5:
         return self.init_ok
 
     def shutdown(self): pass
-    def last_error(self): return (-10004, "No IPC connection")
+    def last_error(self):
+        return (1, "Success") if self.last_error_code == 1 else (self.last_error_code, "No IPC connection")
 
     def terminal_info(self):
         self._maybe_raise("terminal_info")
@@ -84,6 +91,26 @@ class FakeMT5:
         d.update(self.tick_overrides)
         return SimpleNamespace(**d)
 
+    # Read-only account records (Package 2).
+    def positions_get(self, *a, **k):
+        self._maybe_raise("positions_get")
+        if "positions_get" in self.none_for:
+            return None
+        return tuple(SimpleNamespace(**r) for r in self.positions)
+
+    def orders_get(self, *a, **k):
+        self._maybe_raise("orders_get")
+        if "orders_get" in self.none_for:
+            return None
+        return tuple(SimpleNamespace(**r) for r in self.orders)
+
+    def history_deals_get(self, date_from, date_to, *a, **k):
+        self._maybe_raise("history_deals_get")
+        self.history_requests.append((date_from, date_to))
+        if "history_deals_get" in self.none_for:
+            return None
+        return tuple(SimpleNamespace(**r) for r in self.deals if date_from <= r["time"] <= date_to)
+
     # Trading functions of the real package: must never be reached in Phase 1.
     def _trade(self, name):
         def f(*a, **k):
@@ -92,11 +119,36 @@ class FakeMT5:
         return f
 
     def __getattr__(self, name):
-        if name in ("order_send", "order_check", "positions_get", "orders_get",
-                    "position_close", "Buy", "Sell", "Close"):
+        if name in ("order_send", "order_check", "position_close", "Buy", "Sell", "Close"):
             return self._trade(name)
         raise AttributeError(name)
 
     @property
     def order_send_calls(self):
         return self.trading_calls.count("order_send")
+
+
+# ---------- record builders (MT5 field names; times are server-clock seconds/ms) ----------
+
+def position(ticket, magic, symbol="XAUUSD", type=0, volume=0.1, price_open=2650.0,
+             price_current=2651.0, sl=2640.0, tp=0.0, profit=10.0, swap=0.0, time=1_765_620_000,
+             comment="", identifier=None):
+    return dict(ticket=ticket, identifier=identifier or ticket, time=time, time_msc=time * 1000,
+                magic=magic, symbol=symbol, type=type, volume=volume, price_open=price_open,
+                price_current=price_current, sl=sl, tp=tp, profit=profit, swap=swap,
+                comment=comment)
+
+
+def order(ticket, magic, symbol="XAUUSD", type=2, volume=0.1, price_open=2600.0, sl=2590.0,
+          tp=0.0, time=1_765_620_000, comment=""):
+    return dict(ticket=ticket, time_setup=time, time_setup_msc=time * 1000, magic=magic,
+                symbol=symbol, type=type, volume_current=volume, price_open=price_open, sl=sl,
+                tp=tp, comment=comment)
+
+
+def deal(ticket, magic, time, symbol="XAUUSD", type=0, entry=0, volume=0.1, price=2650.0,
+         profit=0.0, commission=0.0, swap=0.0, fee=0.0, position_id=None, order=None, comment=""):
+    return dict(ticket=ticket, order=order or ticket, time=time, time_msc=time * 1000, type=type,
+                entry=entry, magic=magic, position_id=position_id or ticket, symbol=symbol,
+                volume=volume, price=price, profit=profit, commission=commission, swap=swap,
+                fee=fee, comment=comment)

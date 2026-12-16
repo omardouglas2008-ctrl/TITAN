@@ -26,10 +26,13 @@ import logging
 import math
 import re
 import time
+from datetime import datetime
 from dataclasses import asdict
 from typing import Any
 
 from titan.common.models import _GOLD_NAME_RE, AccountSnapshot, MarginMode, SymbolSpec, TickSnapshot
+from titan.common.records import (Deal, OpenPosition, PendingOrder, deal_from_mt5, order_from_mt5,
+                                  position_from_mt5, sort_deals, utc_to_server_epoch_s)
 
 
 log = logging.getLogger("titan.data.mt5")
@@ -44,10 +47,17 @@ class AmbiguousSymbol(MT5Unavailable):
 
 
 # Functions of the MetaTrader5 package the connector may call. Read-only by construction.
+# positions_get / orders_get / history_deals_get only read (Package 2, approved 2026-12-16: the
+# exclusivity audit and the evaluation reports need them). Nothing here can send, modify or
+# close an order or position.
 READ_ONLY_FUNCTIONS = frozenset({
     "initialize", "shutdown", "last_error", "version", "terminal_info", "account_info",
     "symbols_get", "symbol_info", "symbol_select", "symbol_info_tick",
+    "positions_get", "orders_get", "history_deals_get",
 })
+RES_S_OK = 1          # MT5 last_error() code for "no error" (an empty result, not a failure)
+# Margin around a history window: MT5 filters by server-clock seconds; TITAN re-filters in UTC.
+HISTORY_MARGIN_S = 2 * 86400
 
 # Base name plus an optional broker suffix such as ".r", "m", "-ECN", "_i", "+", "#". One
 # definition (models.is_gold_name), mirrored by the EA's TitanIsGoldName (parity tests).
@@ -314,6 +324,46 @@ class MT5Connector:
         if problems:
             raise MT5Unavailable(f"{name} specification invalid: " + "; ".join(problems))
         return spec
+
+    # ---------- positions, orders, deals (read-only) ----------
+
+    def _records(self, fn: str, *args: Any) -> tuple:
+        """Every record the terminal returns, or MT5Unavailable. None counts as empty only when
+        MT5 itself reports no error; anything else fails closed."""
+        out = self._call(fn, *args)
+        if out is None:
+            code = self.mt5.last_error()
+            if not (isinstance(code, tuple) and code and code[0] == RES_S_OK):
+                raise MT5Unavailable(f"{fn} failed: {code}")
+            return ()
+        return tuple(out)
+
+    def _convert(self, fn: str, conv: Any, recs: tuple, offset_s: int) -> list:
+        try:
+            return [conv(r, offset_s) for r in recs]
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise MT5Unavailable(f"{fn} returned an incomplete record: {exc}") from exc
+
+    def open_positions(self, server_utc_offset_s: int) -> list[OpenPosition]:
+        """All open positions on the account, every symbol and every owner."""
+        return self._convert("positions_get", position_from_mt5, self._records("positions_get"),
+                             server_utc_offset_s)
+
+    def pending_orders(self, server_utc_offset_s: int) -> list[PendingOrder]:
+        """All pending orders on the account, every symbol and every owner."""
+        return self._convert("orders_get", order_from_mt5, self._records("orders_get"),
+                             server_utc_offset_s)
+
+    def deals_between(self, from_utc: datetime, to_utc: datetime,
+                      server_utc_offset_s: int) -> list[Deal]:
+        """Deals with from_utc <= time < to_utc, oldest first (all symbols, all owners)."""
+        if from_utc.tzinfo is None or to_utc.tzinfo is None:
+            raise ValueError("deals_between needs timezone-aware UTC datetimes")
+        lo = utc_to_server_epoch_s(from_utc, server_utc_offset_s) - HISTORY_MARGIN_S
+        hi = utc_to_server_epoch_s(to_utc, server_utc_offset_s) + HISTORY_MARGIN_S
+        deals = self._convert("history_deals_get", deal_from_mt5,
+                              self._records("history_deals_get", lo, hi), server_utc_offset_s)
+        return sort_deals(d for d in deals if from_utc <= d.time_utc < to_utc)
 
     # ---------- prices ----------
 

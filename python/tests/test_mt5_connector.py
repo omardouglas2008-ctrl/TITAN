@@ -27,8 +27,8 @@ def conn(**kw):
 
 # ---------- read-only guarantees ----------
 
-@pytest.mark.parametrize("fn", ["order_send", "order_check", "positions_get", "orders_get",
-                                "position_close", "Buy", "Sell"])
+@pytest.mark.parametrize("fn", ["order_send", "order_check", "order_calc_margin", "position_close",
+                                "Buy", "Sell", "Close", "history_orders_get", "market_book_add"])
 def test_trading_functions_unreachable_through_connector(fn):
     fake = FakeMT5()
     c = MT5Connector(fake)
