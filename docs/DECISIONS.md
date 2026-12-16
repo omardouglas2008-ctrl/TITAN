@@ -128,3 +128,28 @@ OANDA-Demo-1 is NOT assumed to be FTMO's (docs/ACCOUNT_VERIFICATION.md).
 | Any missing/inconsistent value → rejected, health BLOCKED | `validated_symbol_spec`, `evaluate_health` |
 | Exact spec + ACCEPTED/REJECTED + reasons logged | `MT5Connector.assess_symbol` (logger `titan.data.mt5`) |
 | Live trading stays disabled | config |
+
+## 2026-12-15/16 — Target profile = $10k FTMO US Free Trial; account identity confirmed (Omar)
+
+Omar (2026-12-15): the account on **`OANDA-Demo-1`** (login ending 056) **is** his FTMO trial
+(checked in the FTMO Client Area); TITAN's target profile is the **$10k** trial ("the 100k is
+passed"); it was sold via **FTMO US** (trader.ftmo.oanda.com).
+
+Implemented 2026-12-16 (PR 5, for Omar's review):
+- New profile `config/ftmo_us_free_trial_2step_swing_10k.json`: initial capital $10,000, FTMO
+  limits 5% daily / 10% static unchanged, Free Trial target 5% and 2 min days (informational),
+  **internal limits identical to the approved ones** (no limit changed). Rules re-verified on
+  ftmo.oanda.com 2026-12-16. `titan.detect` defaults to this profile; the $100k profile stays.
+- The 2-Step trial is **assumed**, not confirmed (`product.assumption_status = UNCONFIRMED`).
+  A 1-Step/Instant trial (3% daily, trailing Max Loss, consistency rule) would need a new profile
+  and new internal limits approved by Omar.
+- The login is **not** committed. Omar's confirmed identity goes in git-ignored
+  `config/local/<profile>.account.json` on his PC; that file can hold only the account identity
+  fields and is refused if it tries to change anything else, names another profile, or
+  duplicates identity set in the profile.
+- `XAUUSD.sim` pinned in the trial profile (`allow_usd_base_currency: true` + full
+  `expected_spec`) from Omar's terminal (2026-12-15), cross-checked against FTMO's XAUUSD.sim
+  card (contract 100, max 10 lots per trade). This is the explicit configuration Option A
+  requires; it awaits Omar's review in PR 5 and can be reverted by setting the flag to false.
+- Server offset recorded as UTC+2 (measured + FTMO "GMT+2 with DST"); a DST change blocks until
+  updated.

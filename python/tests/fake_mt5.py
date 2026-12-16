@@ -16,7 +16,8 @@ class FakeMT5:
     def __init__(self, margin_mode=2, server="FTMO-Demo", login=123456, symbols=("XAUUSD",),
                  init_ok=True, tick_time_msc=1_765_620_000_000, trade_mode=4, connected=True,
                  account=True, currency="USD", spec_overrides=None, tick_overrides=None,
-                 symbol_currencies=None, raise_on=None):
+                 symbol_currencies=None, raise_on=None, balance=100000.0, equity=99950.0):
+        self.balance, self.equity = balance, equity
         self.margin_mode, self.server, self.login = margin_mode, server, login
         self.symbols, self.init_ok, self.tick_time_msc = symbols, init_ok, tick_time_msc
         self.trade_mode, self.connected, self.has_account = trade_mode, connected, account
@@ -50,7 +51,7 @@ class FakeMT5:
             return None
         return SimpleNamespace(login=self.login, server=self.server, company="FTMO S.R.O.",
                                currency=self.currency, margin_mode=self.margin_mode, leverage=30,
-                               balance=100000.0, equity=99950.0, trade_allowed=True,
+                               balance=self.balance, equity=self.equity, trade_allowed=True,
                                trade_expert=True)
 
     def _currencies(self, name):

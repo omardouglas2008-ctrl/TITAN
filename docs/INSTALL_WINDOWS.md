@@ -69,6 +69,12 @@ clock, and an *estimated* server UTC offset. See `docs/ACCOUNT_VERIFICATION.md` 
 account and `XAUUSD.sim` get confirmed. The output contains your login number: share it
 privately, not in GitHub.
 
+The default profile is your $10k FTMO US Free Trial
+(`config/ftmo_us_free_trial_2step_swing_10k.json`); pass `--config` for another. Your confirmed
+login and server go in `config\local\ftmo_us_free_trial_2step_swing_10k.account.json`
+(git-ignored, format in `docs/ACCOUNT_VERIFICATION.md`); detect picks it up automatically and
+prints which file it used. Without it, health stays BLOCKED (exit 1).
+
 ## Secrets
 No API keys are needed in Phase 1. From Phase 7 the Anthropic key goes in an environment
 variable or Windows Credential Manager, never in a file in this repo.

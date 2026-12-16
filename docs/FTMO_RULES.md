@@ -18,9 +18,26 @@ never hard-coded.
 | Swing leverage | 1:30 (vs 1:100 Standard) | Swing FAQ |
 | Account type switch | Standard → Swing not allowed | Swing FAQ |
 
+## FTMO US Free Trial — Omar's current target (checked 2026-12-16, ftmo.oanda.com)
+
+Profile: `config/ftmo_us_free_trial_2step_swing_10k.json` ($10,000). FTMO US is FTMO's US
+offering with broker OANDA Corporation (`.sim` symbols). The 2-Step trial is assumed until Omar
+confirms the product in his Client Area.
+
+| Rule | 2-Step Free Trial | Source |
+|---|---|---|
+| Profit target | 5% (halved from 10%) | [FTMO US Free Trial](https://ftmo.oanda.com/ftmo-free-trial/) |
+| Maximum Daily Loss | 5% ($500), reset 00:00 CE(S)T, same mechanics as above | Free Trial page, [Trading Objectives](https://ftmo.oanda.com/trading-objectives/) |
+| Maximum Loss | 10% static (equity floor $9,000) | Free Trial page |
+| Minimum trading days | 2 (4 on the paid product) | Free Trial page |
+| Duration | 14 days; ends early when every objective is met, any is breached, or nothing is traded in the first 7 days | Free Trial page |
+| Trials | Unlimited, one at a time | Free Trial page |
+| 1-Step / Instant trials (not modelled) | 3% daily, trailing 10% Max Loss, consistency 50% / 30% | Free Trial page |
+| XAUUSD.sim | contract 100, margin 1.5% (1:66.67), **Swing 1:20**, max 10 lots per trade, 30 lots total, commission 0.0014 PERCENT/VOLUME, swap -6.5 / +2.98 (%), Mon–Fri 01:05–23:59 GMT+2 | [XAUUSD.sim card](https://ftmo.oanda.com/simulated-assets/#xauusd.sim) |
+
 ## Not yet verified (must check before Stage 3 sign-off)
 
-- Per-asset leverage/margin for XAUUSD on Swing (the 1:30 figure is the headline number).
+- Per-asset leverage/margin for XAUUSD on Swing on ftmo.com (FTMO US: 1:20, see above).
 - Time limits for 2-Step phases (believed unlimited; not confirmed on the page read).
 - Full Forbidden Trading Practices list (HFT, tick scalping, gap/latency exploitation, copying, etc.).
 - Whether any consistency/best-day rule applies to the 2-Step FTMO Account stage.

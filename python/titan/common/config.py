@@ -207,6 +207,50 @@ def _validate_identity(cfg: RiskConfig) -> None:
                  "USD-base exception: pinned base/profit currencies must be USD")
 
 
-def load_risk_config(path: str | Path) -> RiskConfig:
+ACCOUNT_KEYS = frozenset({"expected_server", "expected_login", "identity_verified_by",
+                          "identity_source", "server_utc_offset_s"})
+ACCOUNT_FILE_SUFFIX = ".account.json"
+
+
+def default_account_file(config_path: str | Path) -> Path:
+    """Where Omar's confirmed identity for a profile lives on his PC: config/local/ is git-ignored,
+    so the login never reaches GitHub."""
+    p = Path(config_path)
+    return p.parent / "local" / f"{p.stem}{ACCOUNT_FILE_SUFFIX}"
+
+
+def apply_account_file(raw: dict, override: object, origin: str = "account file") -> dict:
+    """Return a copy of `raw` whose account section comes from a local identity file.
+
+    The file may hold only the profile name and the account identity fields, so it can never
+    change a risk limit, the instrument pin or live_trading_enabled. Identity set in both the
+    profile and the file is refused: two sources of truth fail closed.
+    """
+    _require(isinstance(override, dict), f"{origin} must be a JSON object")
+    _require(set(override) == {"profile", "account"},
+             f"{origin} may contain only 'profile' and 'account' (it cannot change limits)")
+    _require(override["profile"] == raw.get("profile"),
+             f"{origin} is for profile {override['profile']!r}, not {raw.get('profile')!r}")
+    acc = override["account"]
+    _require(isinstance(acc, dict), f"{origin}: account must be an object")
+    extra = set(acc) - ACCOUNT_KEYS - {"note"}
+    _require(not extra, f"{origin}: unknown account fields {sorted(extra)}")
+    missing = ACCOUNT_KEYS - set(acc)
+    _require(not missing, f"{origin}: missing account fields {sorted(missing)}")
+    base = raw.get("account")
+    _require(isinstance(base, dict), "account section missing")
+    clash = sorted(k for k in ACCOUNT_KEYS if base.get(k) is not None)
+    _require(not clash, f"account identity is set in both the profile and {origin}: {clash}")
+    out = dict(raw)
+    out["account"] = {**base, **{k: acc[k] for k in ACCOUNT_KEYS}}
+    return out
+
+
+def load_risk_config(path: str | Path, account_file: str | Path | None = None) -> RiskConfig:
+    """Load a profile; `account_file` (optional) supplies Omar's confirmed identity."""
     with open(path, encoding="utf-8") as fh:
-        return parse_risk_config(json.load(fh))
+        raw = json.load(fh)
+    if account_file is not None:
+        with open(account_file, encoding="utf-8") as fh:
+            raw = apply_account_file(raw, json.load(fh), origin=str(account_file))
+    return parse_risk_config(raw)

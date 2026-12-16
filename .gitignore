@@ -22,3 +22,5 @@ __pycache__/
 *credentials*
 *secret*
 .claude/settings.local.json
+# Omar's confirmed account identity (login, server) lives only on his PC
+/config/local/

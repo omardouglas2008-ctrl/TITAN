@@ -1,32 +1,74 @@
 # Account and instrument verification (Phase 1)
 
 TITAN refuses to treat any MT5 account as "the FTMO account" until Omar has matched it against
-FTMO's own records and the result is written into `config/ftmo_2step_swing_100k.json`.
-Detection is read-only: TITAN never logs in, never asks for or stores a password.
+FTMO's own records and the result is written into a git-ignored identity file on his PC.
+Detection is read-only: TITAN never logs in, never asks for or stores a password, and the
+login number is never committed to GitHub.
 
-## What we know (2026-12-15)
-- Omar's FTMO 10k Swing **free trial** appears in the **OANDA MetaTrader 5** terminal as server
-  **`OANDA-Demo-1`**, company *OANDA Corporation*, hedging, leverage 1:30, USD, balance ≈ $9.6k.
-- FTMO's US offering is run with OANDA: FTMO US says to search broker **"OANDA Corporation"** in
-  MT5, uses MT5 for Evaluation, Free Trial and Rewards accounts, and labels instruments as
-  simulated with a **`.sim`** suffix, e.g. `XAUUSD.sim`
-  ([FTMO US MT5 setup guide](https://thepayoutreport.com/ftmo-us-mt5-setup-guide-servers-symbols-settings/),
-  [FTMO US: how it works](https://ftmo.oanda.com/how-it-works/)).
-  FTMO US states MT5 server time is **GMT+2 +DST**, Swing leverage up to 1:30, hedging
-  ([account specifications](https://ftmo.oanda.com/faq/what-are-the-account-specifications/)) —
-  consistent with the UTC+2 we measured.
-- None of this proves that login on `OANDA-Demo-1` **is** Omar's FTMO trial: OANDA also offers
-  ordinary OANDA demo accounts on demo servers. Only FTMO's own records can settle it.
-- FTMO US (ftmo.oanda.com) may have different rules from ftmo.com, which the risk config was
-  verified against on 2026-12-13. **Re-verify the rules for the account type actually purchased
-  before Phase 2.** No limits were changed.
+## Status (2026-12-16)
+- **Target profile:** `config/ftmo_us_free_trial_2step_swing_10k.json` — Omar's $10k FTMO US
+  Free Trial (Omar 2026-12-15: "10k, the 100k is passed"). `titan.detect` now defaults to it.
+  The $100k profile is kept unchanged for later.
+- **Account confirmed by Omar (2026-12-15):** the trial is the account on server
+  **`OANDA-Demo-1`** (login ending 056, company OANDA Corporation, hedging, 1:30, USD), checked
+  against his FTMO Client Area. FTMO US = ftmo.oanda.com, broker OANDA Corporation, `.sim`
+  symbols ([how it works](https://ftmo.oanda.com/how-it-works/)).
+- **Still to confirm:** which Free Trial product it is. The profile assumes **2-Step**
+  (`product.assumption_status = UNCONFIRMED`). The FTMO US Free Trial page
+  ([ftmo.oanda.com/ftmo-free-trial](https://ftmo.oanda.com/ftmo-free-trial/), read 2026-12-16):
 
-## What Omar needs to get from FTMO (Client Area → Accounts → the account → Credentials)
+| | 2-Step trial | 1-Step trial | Instant trial |
+|---|---|---|---|
+| Profit target | 5% (halved) | 5% (halved) | none |
+| Max Loss | 10% static | 10% balance-based, end-of-day trailing | 10% balance-based, intraday trailing |
+| Max Daily Loss | 5% | **3%** | **3%** |
+| Min trading days | 2 | none | none |
+| Consistency rule | none | 50% | 30% |
+| Duration | 14 days; ends early on pass, breach, or no trade in the first 7 days | same | same |
+
+  Only the 2-Step trial fits this profile. A 1-Step or Instant trial needs a different profile
+  **and** new internal limits approved by Omar (TITAN's 3% daily stop is not stricter than a 3%
+  FTMO limit, so the loader would refuse it anyway).
+
+## The identity file (on Omar's PC only)
+`config/local/` is git-ignored. For the trial profile the file is
+`config/local/ftmo_us_free_trial_2step_swing_10k.account.json`:
+```json
+{
+  "profile": "FTMO_US_FREE_TRIAL_2STEP_SWING_10K",
+  "account": {
+    "expected_server": "OANDA-Demo-1",
+    "expected_login": <full login number from MT5 / FTMO Client Area>,
+    "identity_verified_by": "Omar",
+    "identity_source": "FTMO US Client Area, confirmed by Omar 2026-12-15",
+    "server_utc_offset_s": 7200
+  }
+}
+```
+`titan.detect` loads it automatically when it sits next to the profile (or via
+`--account-file`). The loader refuses a file that:
+- contains anything besides `profile` and `account` — it can never change a limit, the
+  instrument pin or `live_trading_enabled`;
+- names a different profile;
+- has an unknown or missing account field, a non-integer login, no `identity_verified_by` /
+  `identity_source`, or an offset that isn't whole quarter-hours;
+- duplicates identity that is also set in the profile (two sources of truth → refused).
+
+**New trial = new login.** FTMO allows one Free Trial at a time, 14 days each; a new trial will
+very likely have a new login, so health reports `server_matches` = false (BLOCKED) until Omar
+confirms the new login and the file is updated.
+
+**Daylight saving.** FTMO US gives server time as GMT+2 with DST; we measured UTC+2 on
+2026-12-15. When DST starts in March the server moves to UTC+3: `titan.detect` then prints
+`MISMATCH (DST change?)` and tick freshness fails (BLOCKED) until `server_utc_offset_s` becomes
+10800. Failing closed is intended; an automatic DST rule can come later.
+
+## Checking a (new) account against FTMO (Client Area → Accounts → the account → Credentials)
 Do **not** send the password to anyone, and don't paste it into chat, GitHub or any file.
 
 | Item | Where | Compare with |
 |---|---|---|
-| Account type (Free Trial / 2-Step Challenge / Verification / Rewards) and size | FTMO Client Area | config profile (`FTMO_2STEP_SWING_100K`) |
+| Account type (Free Trial 2-Step / 1-Step / Instant, Challenge, Verification, Rewards) and size | FTMO Client Area | config profile (`FTMO_US_FREE_TRIAL_2STEP_SWING_10K`) |
 | **Login number** | Credentials | MT5 Navigator / `titan.detect` "Login" |
 | **Server name**, exactly as FTMO shows it | Credentials | `titan.detect` "Server" (now `OANDA-Demo-1`) |
 | Platform (MT5) and broker named by FTMO | Credentials / setup e-mail | `titan.detect` "Company" |
@@ -36,42 +78,37 @@ Do **not** send the password to anyone, and don't paste it into chat, GitHub or 
 If FTMO's login + server match what `titan.detect` prints, the account is the FTMO account.
 If either differs, the terminal is logged into a different (e.g. plain OANDA demo) account.
 
-## How a confirmed account is recorded (only after Omar's explicit confirmation)
-In `config/ftmo_2step_swing_100k.json`, `account`:
-```json
-"expected_server": "<server exactly as FTMO shows it>",
-"expected_login": <login number>,
-"identity_verified_by": "Omar",
-"identity_source": "FTMO Client Area credentials, <date>",
-"server_utc_offset_s": 7200
-```
-The config loader refuses a half-filled block (server without login, login without who/where
-it was verified, a non-integer login, an offset that isn't whole quarter-hours).
-Health also blocks when the account balance doesn't fit the profile (the $100k profile accepts
-$90k–$150k), so a $10k trial can't run under the $100k limits even if its login were entered.
-A $10k trial would need its own profile file.
+## Health checks that still apply after confirmation
+Every run re-checks the live terminal against the file: server and login must match exactly,
+account currency USD, balance inside the profile's range (the $10k profile accepts
+$9,000–$15,000; the $100k profile $90k–$150k), the confirmed server offset, tick freshness and
+the instrument pin. Anything off → BLOCKED.
 
 ## Instrument identity (XAUUSD.sim)
 `XAUUSD.sim` reports base, profit and margin currency **USD** (a normal XAU/USD symbol reports
 base XAU). Omar's decision (2026-12-15, DECISIONS.md): accept it **only when explicitly
-configured**, never by name similarity. All three are required:
+configured**, never by name similarity. All three are required, and since 2026-12-16 the $10k
+trial profile sets them (pending Omar's review in PR 5):
 1. `instrument.symbol = "XAUUSD.sim"`
 2. `instrument.allow_usd_base_currency = true`
-3. `instrument.expected_spec` = the full metadata Omar verified (name, description, path,
-   currencies, calc mode, contract size, digits, point, tick size, volume min/step/max).
+3. `instrument.expected_spec` = the full metadata (name, description, path, currencies, calc
+   mode, contract size, digits, point, tick size, volume min/step/max).
 
-Get the block with (read-only):
-```
-.venv\Scripts\python -m titan.detect --terminal-path "C:\Program Files\OANDA MetaTrader 5\terminal64.exe" --inspect-symbol XAUUSD.sim
-```
-Check it against FTMO US's simulated-asset list (ftmo.oanda.com/simulated-assets) or FTMO
-support before pinning it: that page didn't render its table to Claude, so the contract spec
-couldn't be confirmed from FTMO documentation yet. Values seen on 2026-12-15: description
-"Simulated Trading - Rolling Gold", calc mode 4 (CFD), contract 100, digits 3, tick 0.001,
-tick value 0.1, volume 0.01–10.
+Where the pinned values come from:
+- Omar's terminal, read-only, 2026-12-15 (`--inspect-symbol XAUUSD.sim`): description
+  "Simulated Trading - Rolling Gold", path "OANDA Simulation Trading\Simulated Trading - Rolling
+  Commodities\XAUUSD.sim", base/profit/margin USD, calc mode 4 (CFD leverage), contract 100,
+  digits 3, point and tick 0.001, tick value 0.1, volume 0.01 / 0.01 / 10.
+- FTMO's own card ([ftmo.oanda.com/simulated-assets/#xauusd.sim](https://ftmo.oanda.com/simulated-assets/#xauusd.sim),
+  read 2026-12-16): "Simulated Trading - Rolling Gold - FTMO", **contract size 100**, margin
+  1.5% (1:66.67), **Swing leverage 1:20**, swap long -6.5 / short 2.98 (percentage), commission
+  0.0014 PERCENT/VOLUME, **max volume per trade 10** (matches the terminal), max total volume 30,
+  hours Mon–Fri 01:05–23:59 GMT+2. These broker terms are stored as information in the profile
+  (`instrument.broker_terms`); Phase 2 cost models must re-check them.
 
 Even when pinned, every run re-checks: description/path must say gold, contract must be 100 oz,
 tick value = contract × tick size, digits/point, volume limits, calc mode, margin currency, and
 an exact match with the pinned values. Any drift → REJECTED, logged with the reasons, BLOCKED.
 The MQL5 EA does not implement the exception yet: on an `XAUUSD.sim` chart it reports BLOCKED
-(`base_currency_not_XAU`).
+(`base_currency_not_XAU`). That has to be built (with the same pin) before any Strategy Tester
+run on `XAUUSD.sim`.

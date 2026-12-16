@@ -23,7 +23,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from titan.common.config import ConfigError, RiskConfig, load_risk_config
+from titan.common.config import ConfigError, RiskConfig, default_account_file, load_risk_config
 from titan.common.health import evaluate_health
 from titan.common.logging_setup import setup_logging
 from titan.common.models import HealthState, SymbolSpec
@@ -33,6 +33,8 @@ from titan.storage import db as dbmod
 REPO = Path(__file__).resolve().parents[2]
 EXIT_OK, EXIT_BLOCKED, EXIT_MT5, EXIT_CONFIG, EXIT_DB = 0, 1, 2, 3, 4
 TICK_WAIT_S = 10.0  # a symbol just added to Market Watch has no quote for a few seconds
+# Omar 2026-12-15: TITAN targets the $10k FTMO US Free Trial ("the 100k is passed").
+DEFAULT_CONFIG = REPO / "config" / "ftmo_us_free_trial_2step_swing_10k.json"
 
 
 def _pin_snippet(spec: SymbolSpec) -> dict:
@@ -56,7 +58,10 @@ def _inspect(mt5: MT5Connector, name: str, cfg: RiskConfig, account_currency: st
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--config", default=str(REPO / "config" / "ftmo_2step_swing_100k.json"))
+    ap.add_argument("--config", default=str(DEFAULT_CONFIG))
+    ap.add_argument("--account-file", default=None, metavar="PATH",
+                    help="Omar's confirmed account identity (git-ignored). Default: "
+                         "config/local/<profile file name>.account.json next to --config, if present")
     ap.add_argument("--db", default=str(REPO / "data" / "titan.db"))
     ap.add_argument("--terminal-path", default=None, help="path to terminal64.exe (optional)")
     ap.add_argument("--symbol", default=None,
@@ -67,8 +72,11 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     log = setup_logging(REPO / "logs")
+    account_file = args.account_file
+    if account_file is None and default_account_file(args.config).is_file():
+        account_file = str(default_account_file(args.config))
     try:
-        cfg = load_risk_config(args.config)
+        cfg = load_risk_config(args.config, account_file)
     except (ConfigError, OSError, ValueError) as exc:
         print(f"CONFIG ERROR: {exc}", file=sys.stderr)
         return EXIT_CONFIG
@@ -125,6 +133,8 @@ def main(argv: list[str] | None = None) -> int:
                                             json.dumps(report.reasons), json.dumps(report.checks)))
 
     print("=== TITAN account detection (read-only) ===")
+    print(f"Profile: {Path(args.config).name}")
+    print(f"Account identity file: {account_file or 'none (identity unverified)'}")
     for e in errors:
         print(f"ERROR: {e}")
     if account is not None:

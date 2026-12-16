@@ -69,13 +69,22 @@ def test_gitignore_protects_local_files():
     def ignored(p):
         return subprocess.run(["git", "check-ignore", "-q", p], cwd=ROOT).returncode == 0
     for p in ["data/titan.db", "logs/titan.jsonl", "backups/titan-1.db", ".env", "x/startup.ini",
-              "python/.venv/x.py", "titan_unittest.ini"]:
+              "python/.venv/x.py", "titan_unittest.ini",
+              "config/local/ftmo_us_free_trial_2step_swing_10k.account.json"]:
         assert ignored(p), p
-    for p in ["python/titan/data/mt5_connector.py", "config/ftmo_2step_swing_100k.json"]:
+    for p in ["python/titan/data/mt5_connector.py", "config/ftmo_2step_swing_100k.json",
+              "config/ftmo_us_free_trial_2step_swing_10k.json"]:
         assert not ignored(p), p
 
 
 def test_no_build_artifacts_tracked():
     bad = [str(f.relative_to(ROOT)) for f in tracked_files()
            if f.suffix in {".pyc", ".ex5", ".db"} or "__pycache__" in f.parts]
+    assert bad == []
+
+
+def test_no_account_identity_file_tracked():
+    """The login must never reach GitHub: identity files live only in git-ignored config/local/."""
+    bad = [str(f.relative_to(ROOT)) for f in tracked_files()
+           if f.name.endswith(".account.json") or "local" in f.relative_to(ROOT).parts[:2]]
     assert bad == []
