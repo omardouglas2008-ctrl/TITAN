@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "about": "Shared cases for the two entry rules Omar approved on 2026-12-16. Python (tests/test_entry_rules.py) and MQL5 (Generated/EntryRuleCases.mqh, run by TITAN_UnitTests.mq5) must both give `allowed` (and `until_utc` when blocked). Times are UTC; in winter the FTMO day starts at 23:00 UTC. Regenerate with `python -m titan.codegen`.",
+  "loss_streak": [
+    {"label": "no trades yet", "now_utc": "2026-12-17T10:00:00Z", "closed": [], "allowed": true},
+    {"label": "one loss", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T09:00:00Z", -25.0]], "allowed": true},
+    {"label": "two losses today: blocked until 00:00 Prague", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T08:00:00Z", -25.0], ["2026-12-17T09:00:00Z", -12.5]], "allowed": false, "until_utc": "2026-12-17T23:00:00Z"},
+    {"label": "two losses, given newest first", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T09:00:00Z", -12.5], ["2026-12-17T08:00:00Z", -25.0]], "allowed": false, "until_utc": "2026-12-17T23:00:00Z"},
+    {"label": "loss, win, loss: no streak", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T07:00:00Z", -25.0], ["2026-12-17T08:00:00Z", 40.0], ["2026-12-17T09:00:00Z", -12.5]], "allowed": true},
+    {"label": "win after two losses ends the streak", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T07:00:00Z", -25.0], ["2026-12-17T08:00:00Z", -12.5], ["2026-12-17T09:00:00Z", 5.0]], "allowed": true},
+    {"label": "break-even ends the streak", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T08:00:00Z", -25.0], ["2026-12-17T09:00:00Z", 0.0]], "allowed": true},
+    {"label": "loss of one cent counts (commission only)", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T08:00:00Z", -25.0], ["2026-12-17T09:00:00Z", -0.01]], "allowed": false, "until_utc": "2026-12-17T23:00:00Z"},
+    {"label": "two losses yesterday: allowed again today", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-16T08:00:00Z", -25.0], ["2026-12-16T09:00:00Z", -12.5]], "allowed": true},
+    {"label": "loss yesterday + loss today: blocked", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-16T15:00:00Z", -25.0], ["2026-12-17T09:00:00Z", -12.5]], "allowed": false, "until_utc": "2026-12-17T23:00:00Z"},
+    {"label": "third loss in a row on the next day blocks again", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-16T08:00:00Z", -25.0], ["2026-12-16T09:00:00Z", -12.5], ["2026-12-17T09:30:00Z", -8.0]], "allowed": false, "until_utc": "2026-12-17T23:00:00Z"},
+    {"label": "second loss at 22:30 UTC: blocked only until 23:00 UTC", "now_utc": "2026-12-17T22:40:00Z", "closed": [["2026-12-17T21:00:00Z", -25.0], ["2026-12-17T22:30:00Z", -12.5]], "allowed": false, "until_utc": "2026-12-17T23:00:00Z"},
+    {"label": "after 23:00 UTC a new FTMO day has started", "now_utc": "2026-12-17T23:05:00Z", "closed": [["2026-12-17T21:00:00Z", -25.0], ["2026-12-17T22:30:00Z", -12.5]], "allowed": true},
+    {"label": "losses at 23:10 UTC belong to the next FTMO day", "now_utc": "2026-12-17T23:30:00Z", "closed": [["2026-12-17T23:05:00Z", -25.0], ["2026-12-17T23:10:00Z", -12.5]], "allowed": false, "until_utc": "2026-12-18T23:00:00Z"},
+    {"label": "summer: FTMO day ends 22:00 UTC", "now_utc": "2027-07-01T12:00:00Z", "closed": [["2027-07-01T10:00:00Z", -25.0], ["2027-07-01T11:00:00Z", -12.5]], "allowed": false, "until_utc": "2027-07-01T22:00:00Z"},
+    {"label": "Prague spring-forward day is 23 hours", "now_utc": "2027-03-28T12:00:00Z", "closed": [["2027-03-28T10:00:00Z", -25.0], ["2027-03-28T11:00:00Z", -12.5]], "allowed": false, "until_utc": "2027-03-28T22:00:00Z"}
+  ],
+  "add_to_loser": [
+    {"label": "no open position", "symbol": "XAUUSD.sim", "side": "BUY", "open": [], "allowed": true},
+    {"label": "winning BUY: adding allowed by this rule", "symbol": "XAUUSD.sim", "side": "BUY", "open": [{"symbol": "XAUUSD.sim", "side": "BUY", "price_open": 2650.0, "price_current": 2655.0, "floating": 50.0}], "allowed": true},
+    {"label": "losing BUY: adding a BUY refused", "symbol": "XAUUSD.sim", "side": "BUY", "open": [{"symbol": "XAUUSD.sim", "side": "BUY", "price_open": 2650.0, "price_current": 2648.0, "floating": -20.0}], "allowed": false},
+    {"label": "losing BUY: a SELL is not adding", "symbol": "XAUUSD.sim", "side": "SELL", "open": [{"symbol": "XAUUSD.sim", "side": "BUY", "price_open": 2650.0, "price_current": 2648.0, "floating": -20.0}], "allowed": true},
+    {"label": "losing SELL: adding a SELL refused", "symbol": "XAUUSD.sim", "side": "SELL", "open": [{"symbol": "XAUUSD.sim", "side": "SELL", "price_open": 2650.0, "price_current": 2651.0, "floating": -10.0}], "allowed": false},
+    {"label": "price above entry but swap makes the BUY a loser", "symbol": "XAUUSD.sim", "side": "BUY", "open": [{"symbol": "XAUUSD.sim", "side": "BUY", "price_open": 2650.0, "price_current": 2650.2, "floating": -0.4}], "allowed": false},
+    {"label": "BUY exactly at entry, floating 0: not losing", "symbol": "XAUUSD.sim", "side": "BUY", "open": [{"symbol": "XAUUSD.sim", "side": "BUY", "price_open": 2650.0, "price_current": 2650.0, "floating": 0.0}], "allowed": true},
+    {"label": "losing BUY on another symbol does not matter", "symbol": "XAUUSD.sim", "side": "BUY", "open": [{"symbol": "XAGUSD.sim", "side": "BUY", "price_open": 30.0, "price_current": 29.0, "floating": -50.0}], "allowed": true},
+    {"label": "one winner and one loser in the same direction: refused", "symbol": "XAUUSD.sim", "side": "BUY", "open": [{"symbol": "XAUUSD.sim", "side": "BUY", "price_open": 2640.0, "price_current": 2648.0, "floating": 80.0}, {"symbol": "XAUUSD.sim", "side": "BUY", "price_open": 2650.0, "price_current": 2648.0, "floating": -20.0}], "allowed": false},
+    {"label": "missing price counts as losing", "symbol": "XAUUSD.sim", "side": "BUY", "open": [{"symbol": "XAUUSD.sim", "side": "BUY", "price_open": 2650.0, "price_current": 0.0, "floating": 0.0}], "allowed": false},
+    {"label": "unknown entry side refused", "symbol": "XAUUSD.sim", "side": "BUY_LIMIT", "open": [], "allowed": false}
+  ]
+}

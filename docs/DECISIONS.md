@@ -104,3 +104,174 @@ reserve target **$773.75 USD** (incl. 25% buffer). This is *not* Omar's confirme
 (`challenge_fee_status = PROVISIONAL`). Before buying, Omar provides the actual checkout amount;
 the config is then updated to that amount and the status set to `CONFIRMED`. The fee stays a
 config value, never hard-coded.
+
+## 2026-12-15 — XAUUSD.sim compatibility exception (Omar)
+
+Omar's FTMO 10k Swing free trial runs on **OANDA-Demo-1** in the OANDA MT5 terminal (with
+NasdaqDay attached; never touched). Gold there is `XAUUSD.sim` ("Simulated Trading - Rolling
+Gold"), which reports base **and** profit currency USD instead of XAU/USD.
+Omar chose: accept it **only when explicitly configured** — a compatibility exception, not a
+weakening of validation. His follow-up the same day tightened this: identity must be verified
+from authoritative metadata, otherwise reject. Implemented as: config `instrument.symbol` +
+`allow_usd_base_currency: true` + `expected_spec` (the full broker metadata Omar verified) are
+all required; a `--symbol` on the command line alone is not enough. Shipped config: all off.
+Account identity: `expected_server/login` only with `identity_verified_by/source`; the trial on
+OANDA-Demo-1 is NOT assumed to be FTMO's (docs/ACCOUNT_VERIFICATION.md).
+
+| Rule | Where enforced |
+|---|---|
+| Auto-detection never selects a USD/USD symbol; only an explicit `--symbol` / configured name can | `MT5Connector.find_gold_symbol` |
+| The name must be XAUUSD + suffix (no `GOLD.sim`, `XAUEUR.sim`, …); profit currency must be USD | `_usd_base_gold` |
+| The exception covers only the named symbol | `_usd_base_allowed` |
+| Broker description/path must say gold/XAU; contract size must be exactly 100 oz | `SymbolSpec.problems` |
+| All standard checks still apply: tick size/value (= contract × tick size), digits/point, volume min/step/max, trade mode, profit currency USD, **calculation mode** (FOREX/CFD/CFDLEVERAGE/FOREX_NO_LEVERAGE only), **margin currency** (XAU or USD) | `SymbolSpec.problems` (applies to every symbol, not only .sim) |
+| Any missing/inconsistent value → rejected, health BLOCKED | `validated_symbol_spec`, `evaluate_health` |
+| Exact spec + ACCEPTED/REJECTED + reasons logged | `MT5Connector.assess_symbol` (logger `titan.data.mt5`) |
+| Live trading stays disabled | config |
+
+## 2026-12-15/16 — Target profile = $10k FTMO US Free Trial; account identity confirmed (Omar)
+
+Omar (2026-12-15): the account on **`OANDA-Demo-1`** (login ending 056) **is** his FTMO trial
+(checked in the FTMO Client Area); TITAN's target profile is the **$10k** trial ("the 100k is
+passed"); it was sold via **FTMO US** (trader.ftmo.oanda.com).
+
+Implemented 2026-12-16 (PR 5, for Omar's review):
+- New profile `config/ftmo_us_free_trial_2step_swing_10k.json`: initial capital $10,000, FTMO
+  limits 5% daily / 10% static unchanged, Free Trial target 5% and 2 min days (informational),
+  **internal limits identical to the approved ones** (no limit changed). Rules re-verified on
+  ftmo.oanda.com 2026-12-16. `titan.detect` defaults to this profile; the $100k profile stays.
+- Trial product: see the 2026-12-16 entry below (2-Step, confirmed).
+- The login is **not** committed. Omar's confirmed identity goes in git-ignored
+  `config/local/<profile>.account.json` on his PC; that file can hold only the account identity
+  fields and is refused if it tries to change anything else, names another profile, or
+  duplicates identity set in the profile.
+- `XAUUSD.sim` pinned in the trial profile (`allow_usd_base_currency: true` + full
+  `expected_spec`) from Omar's terminal (2026-12-15), cross-checked against FTMO's XAUUSD.sim
+  card (contract 100, max 10 lots per trade). This is the explicit configuration Option A
+  requires; it awaits Omar's review in PR 5 and can be reverted by setting the flag to false.
+- Server offset recorded as UTC+2 (measured + FTMO "GMT+2 with DST"); a DST change blocks until
+  updated.
+
+## 2026-12-16 — 2-Step Free Trial confirmed; shared-account policy proposed (Omar)
+
+Omar: "My FTMO US account is a $10,000 Free Trial — 2-Step. The 2-Step account type is
+confirmed, not assumed." He asked to mark it CONFIRMED, re-verify the objectives against the
+official FTMO US rules, keep the $10k and $100k profiles separate, keep all risk limits unchanged,
+keep live trading disabled, not merge PR 5 or start Phase 2, and document how TITAN accounts for
+NasdaqDay's exposure and losses before any trading is enabled.
+- Profile: `product.challenge = "2-Step"`, `challenge_status = "CONFIRMED"`, by Omar.
+- Re-verified on ftmo.oanda.com (Free Trial page + 2-Step Trading Objectives, 2026-12-16): 5%
+  target, 5% daily loss from the 00:00 CE(S)T balance (initial capital on day 1), 10% static max
+  loss, 2 minimum trading days, 14 days, equity includes open P/L, swaps and commissions. All
+  match the profile; no value changed.
+- `$100k` profile untouched; `titan.detect` uses the $10k trial profile by default.
+- `docs/SHARED_ACCOUNT_POLICY.md` (status PROPOSED): all limits measured on the whole account;
+  TITAN never touches foreign positions; unbounded or unknown foreign risk blocks entries; foreign
+  worst case enters the headroom test; attribution kept separate. The trial profile records
+  `shared_account.policy_status = PROPOSED`. Decision for Omar before trading: share the account,
+  give TITAN the trial alone (recommended), or trade TITAN on a separate demo.
+
+## 2026-12-16 — Exclusive trial and Real FTMO Evaluation Mode (Omar)
+
+Omar's directive "EXCLUSIVE FTMO TRIAL & REAL EVALUATION DIRECTIVE" decided the open
+shared-account question: **TITAN gets exclusive use of the $10k Free Trial.** Omar removes
+NasdaqDay himself; TITAN must *verify* (never assume) that no NasdaqDay or other positions,
+pending orders or EAs remain before any trading is enabled. NasdaqDay's code and settings are
+never touched. `docs/SHARED_ACCOUNT_POLICY.md` stays as the safety net: anything foreign still
+blocks entries.
+
+Real Evaluation Mode: the trial is treated exactly like a paid Challenge. Every loss counts as
+real; NO TRADE is always acceptable; no extra aggression, no chasing the target, no revenge or
+forced trades, no trading to fill minimum days; risk limits unchanged (0.10-0.25% per trade,
+0.50% validated ceiling, 0.50% combined open risk, no martingale/grid/averaging, SL required,
+no AI override of the MQL5 Risk Guardian).
+
+Two separate objective sets, measured and reported only (`evaluation.influences_trading: false`,
+enforced by the loaders and by a static import test):
+- ACTUAL_FREE_TRIAL: 5% target, 5% daily (from the 00:00 Prague balance; initial capital on day
+  1), 10% static max loss, 2 trading days, 14 days, ends after 7 days without a trade.
+- FULL_CHALLENGE_SHADOW: 10% target, same loss limits, 4 trading days, no time limit. Limitation
+  stated in every shadow report: FTMO ends the trial at 5% and 2 days, so on a passed trial the
+  shadow usually ends INCOMPLETE.
+
+### Plan approval (Omar, 2026-12-16 08:50 UTC)
+
+"I approve Packages 1, 2 and 3 of the Real FTMO Evaluation Mode implementation plan." Conditions:
+the same 14-field pin in Python and MQL5; a read-only exclusivity audit that never closes,
+modifies or interferes with foreign positions; ACTUAL_FREE_TRIAL and FULL_CHALLENGE_SHADOW with
+separate reports; the shadow never influences execution, risk, strategy selection or sizing;
+tests for every package with green CI and successful MQL5 testing on his PC; live trading off;
+limits preserved; PR 5 not merged automatically; no Phase 2, no trades. **Packages 4 and 5 stay
+unapproved** until Omar reviews this work.
+
+Implemented in PR 5 (commits 95c4333, 836840c, 0a0db36):
+1. Parity: `python -m titan.codegen` compiles the profile's pin (with a SHA-256 fingerprint that
+   `titan.detect` also prints) into `mql5/Include/TITAN/Generated/InstrumentPin.mqh`; the EA's
+   `TitanSpecProblems` returns the same codes in the same order as Python for 46 shared cases
+   (`python/tests/fixtures/spec_parity_cases.json`). CI fails on a stale generated file.
+2. Exclusivity: `python -m titan.audit` + `TITAN_AccountAudit.mq5` (charts and their EAs). Verdict
+   EXCLUSIVE only if there are no foreign or unverified positions, orders, deals since the
+   removal time, and no other EA on a chart; anything unchecked = UNVERIFIED. Stored in the DB;
+   any later foreign activity reverts it in the daily reports.
+3. Evaluation: `python -m titan.evaluate` writes `reports/actual-<date>` and
+   `reports/shadow-<date>` (.md/.json, git-ignored) and stores both (DB migration v5).
+
+### Two new entry rules (Omar, 2026-12-16) — enforced deterministically
+
+Omar approved, as stricter rules that loosen nothing:
+- **Loss streak:** after two consecutive losing TITAN trades, no new entries until the next FTMO
+  trading day (00:00 Prague).
+- **No adding to a losing position.**
+
+Implemented as fixed constants and pure functions in Python (`titan/common/entry_rules.py`) and
+MQL5 (`Risk/EntryRules.mqh`), checked against 27 shared cases. No input, config value or AI can
+switch them off. They are **not wired to any order path yet**: that is Package 4 (Risk
+Guardian), which is not approved. Readings chosen, for Omar to confirm:
+- a trade is losing when its net result (profit + commission + swap + fee) is at least one cent
+  below zero; break-even ends a streak;
+- only TITAN's own trades count;
+- the streak does not reset at the day change: a third loss in a row blocks the rest of that day;
+- a position is losing when price moved against it or its floating P/L (profit + swap) is below
+  zero; missing prices count as losing.
+
+## 2026-12-16 (evening) — Packages 1-3 reviewed; next account is a fresh $100k (Omar)
+
+Omar reviewed PR 5 and Packages 1-3. **Packages 4-5 are not authorized**; PR 5 is not merged;
+trading stays disabled; the NasdaqDay project and its files stay untouched.
+
+### Entry-rule readings: confirmed by Omar
+- A trade is a loss when its net result (profit + commission + swap + fees) is negative by at
+  least one cent. Omar wrote "below -$0.01"; the code counts a net result of exactly -$0.01 as a
+  loss too (`net < -0.005`, i.e. at least one cent after rounding to the cent), as documented
+  above. Unchanged; flagged to Omar in case he meant that a one-cent loss is break-even.
+- A break-even trade resets the losing streak.
+- Only TITAN-owned trades count.
+- The streak carries across the FTMO day boundary; after two consecutive losses, new entries are
+  blocked until the next FTMO trading day.
+- A position is losing if price has moved against it or its floating P/L including swap is
+  negative; missing price information counts as losing.
+
+### The trial and the next account
+- The $10k Free Trial is left to expire (by its first deposit, around 2026-12-17 05:18 UTC).
+  TITAN never traded it.
+- Omar will give TITAN a **fresh $100,000 FTMO 2-Step Swing account**. Expected nominal Swing
+  leverage 1:30 (ftmo.com also lists Swing at 1:30, re-read 2026-12-16). Conditions: verify the
+  actual gold symbol, leverage, margin requirements and all broker specifications from the new
+  terminal; never reuse the trial's identity or assume its XAUUSD.sim spec; keep the $100k profile
+  separate from the trial profile; fresh identity verification and exclusivity audit; preserve
+  all risk limits; live trading disabled.
+- Done (PR 5): `config/ftmo_2step_swing_100k.json` gets `product` (status AWAITING_ACCOUNT,
+  provider not assumed), `account.expected_leverage = 30`, no identity, no symbol pin, and a
+  `verification` block with six items (account identity, server UTC offset, leverage, gold symbol
+  spec, margin, exclusivity audit), all PENDING. Health blocks until the block is VERIFIED;
+  the loader refuses VERIFIED with pending items or without a pin and leverage; codegen refuses an
+  unverified profile. FTMO 2-Step objectives re-read 2026-12-16 on ftmo.com and ftmo.oanda.com:
+  10% / 5% targets, 5% daily from the 00:00 CE(S)T balance, 10% static, 4 minimum days. Limits
+  unchanged. Procedure: `docs/ACCOUNT_VERIFICATION.md` (New $100k account).
+- To verify margin from the terminal, the read-only connector may now call `order_calc_margin`.
+  It only calculates the margin a hypothetical order would need; `order_send` and `order_check`
+  stay unreachable and tests prove it. `titan.detect --inspect-symbol` prints margin for 1.00 lot
+  buy and sell, the leverage that implies on the symbol, and the stop-out levels.
+- Not done yet: the daily evaluation reports (Package 3) run on profiles with an `evaluation`
+  block; the $100k profile has none. Its objective would be the Challenge itself (10%, 4 days, no
+  time limit, no shadow). Added when Omar wants reports for that account.

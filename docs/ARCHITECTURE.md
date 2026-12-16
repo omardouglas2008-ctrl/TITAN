@@ -143,6 +143,7 @@ Checks before every new order and on every tick/timer:
 - Spread and data freshness checks; missing account info → fail closed (no new entries).
 - **Kill switch**: input parameter, a global variable, or a file flag from the dashboard → close all TITAN positions, delete pending orders, refuse new entries until manually re-armed.
 - Every decision is logged with its inputs.
+- **Shared accounts** (other EAs or manual trades on the same account, e.g. NasdaqDay on the FTMO trial): all levels are measured on the whole account and foreign exposure enters the headroom test. Proposed in `SHARED_ACCOUNT_POLICY.md` (2026-12-16), awaiting Omar's approval.
 
 Time handling: FTMO's day resets at 00:00 CE(S)T (Europe/Prague). Broker server time is read from
 `TimeTradeServer()`; the EA computes the Prague offset with explicit EU DST rules (last Sunday of

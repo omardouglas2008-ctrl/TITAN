@@ -8,7 +8,7 @@
 //| Independent of NasdaqDay: shares no files, magics or globals.    |
 //+------------------------------------------------------------------+
 #property copyright "PROJECT TITAN"
-#property version   "0.10"
+#property version   "0.100"
 #property description "TITAN Phase 1 foundation (no trading)"
 
 #include <TITAN/Core/Version.mqh>
@@ -17,6 +17,7 @@
 #include <TITAN/Core/AccountDetect.mqh>
 #include <TITAN/Core/SymbolSpec.mqh>
 #include <TITAN/Core/Health.mqh>
+#include <TITAN/Generated/InstrumentPin.mqh>
 #include <TITAN/Bridge/StatusWriter.mqh>
 
 //--- inputs
@@ -33,6 +34,7 @@ CTitanLogger    g_log;
 TitanAccount    g_acc;
 TitanSymbolSpec g_spec;
 TitanHealth     g_health;
+TitanPin        g_pin;                  // compiled from the profile by python -m titan.codegen
 string          g_last_reasons = "#";   // forces the first health log line
 bool            g_is_tester = false;
 
@@ -54,7 +56,12 @@ string SpecJson(const TitanSymbolSpec &s)
           ",\"trade_mode\":" + IntegerToString(s.trade_mode) +
           ",\"filling_mode\":" + IntegerToString(s.filling_mode) +
           ",\"exec_mode\":" + IntegerToString(s.exec_mode) +
-          "," + TitanJsonStr("currency_profit", s.currency_profit) + "}");
+          "," + TitanJsonStr("currency_profit", s.currency_profit) +
+          "," + TitanJsonStr("currency_base", s.currency_base) +
+          "," + TitanJsonStr("currency_margin", s.currency_margin) +
+          ",\"calc_mode\":" + IntegerToString(s.calc_mode) +
+          "," + TitanJsonStr("description", s.description) +
+          "," + TitanJsonStr("path", s.path) + "}");
   }
 
 //+------------------------------------------------------------------+
@@ -72,6 +79,8 @@ void PublishStatus(void)
       TitanJsonStr("state", g_health.ok ? "OK" : "BLOCKED") + "," +
       TitanJsonStr("execution_mode", TitanExecModeName(g_health.exec_mode)) + "," +
       TitanJsonStr("reasons", g_health.reasons) + "," +
+      TitanJsonStr("pin_profile", g_pin.profile) + "," +
+      TitanJsonStr("pin_sha256", g_pin.sha256) + "," +
       "\"trading_enabled\":false," +
       TitanJsonStr("server", g_acc.server) + "," +
       "\"login\":" + IntegerToString(g_acc.login) + "," +
@@ -93,7 +102,8 @@ void RunHealth(void)
   {
    TitanReadAccount(g_acc);
    TitanReadSymbolSpec(_Symbol, g_spec);
-   TitanEvaluateHealth(g_acc, g_spec, InpExpectedServer, InpExpectedLogin, g_log.FileOk(), g_health);
+   TitanEvaluateHealth(g_acc, g_spec, g_pin, InpExpectedServer, InpExpectedLogin, g_log.FileOk(),
+                       g_health);
    if(g_health.reasons != g_last_reasons)       // log only on change
      {
       if(g_health.ok)
@@ -112,6 +122,7 @@ void RunHealth(void)
 int OnInit(void)
   {
    g_is_tester = (MQLInfoInteger(MQL_TESTER) != 0);
+   TitanLoadPin(g_pin);
    if(!TitanIsGoldSymbol(_Symbol))
      {
       g_log.Error("init", "TITAN only runs on XAUUSD charts; this chart is " + _Symbol);
@@ -134,6 +145,21 @@ int OnInit(void)
                                       TitanExecModeName(TitanExecModeFor(g_acc.margin_mode)),
                                       g_acc.leverage, g_acc.balance, g_acc.equity));
    g_log.Info("symbol", SpecJson(g_spec));
+   // Same fingerprint `python -m titan.detect` prints: proves both sides check the same pin.
+   g_log.Info("pin", StringFormat("profile=%s sha256=%s symbol=%s enabled=%s allow_usd_base=%s",
+                                  g_pin.profile, g_pin.sha256, g_pin.name,
+                                  g_pin.enabled ? "true" : "false",
+                                  g_pin.allow_usd_base ? "true" : "false"));
+   string spec_problems = TitanSpecProblems(g_spec, g_acc.currency, g_pin);
+   if(StringLen(g_pin.name) > 0 && g_spec.name != g_pin.name)
+      spec_problems = "symbol_not_configured;" + spec_problems;
+   if(StringLen(spec_problems) == 0)
+      g_log.Info("symbol", "ACCEPTED " + _Symbol + " basis=" +
+                 (TitanUsdBaseExceptionApplies(g_spec, g_pin) ?
+                  "explicit name, USD-base compatibility exception, pinned identity matches" :
+                  "standard XAU/USD"));
+   else
+      g_log.Warn("symbol", "REJECTED " + _Symbol + " reasons=" + spec_problems);
    g_log.Info("time", StringFormat("server_utc_offset=%ds prague_offset_now=%ds",
                                    ServerUtcOffsetSec(),
                                    TitanPragueOffsetSeconds(TimeTradeServer() - ServerUtcOffsetSec())));

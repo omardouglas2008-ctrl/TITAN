@@ -1,0 +1,627 @@
+{
+  "schema": 1,
+  "about": "Shared XAUUSD spec-check cases. Python (tests/test_spec_parity.py) and the MQL5 EA (Generated/SpecParityCases.mqh, run by TITAN_UnitTests.mq5) must both return exactly `expect`, codes in order. `pin: \"@profile\"` = the instrument block of the default profile (config/ftmo_us_free_trial_2step_swing_10k.json), so both sides test the same 14-field pin TITAN runs with. Regenerate the MQL5 file with `python -m titan.codegen` after editing.",
+  "gold_names": {
+    "XAUUSD": true,
+    "XAUUSD.sim": true,
+    "XAUUSD.r": true,
+    "XAUUSDm": true,
+    "XAUUSD-ECN": true,
+    "XAUUSD_i": true,
+    "XAUUSD+": true,
+    "XAUUSD#": true,
+    "XAUUSD!": true,
+    "xauusd.sim": true,
+    "XAUUSD.12345678": true,
+    "XAUUSD.123456789": false,
+    "XAUUSD.sim-x": false,
+    "XAUUSD..sim": false,
+    "XAUUSD sim": false,
+    "XAUEUR": false,
+    "XAGUSD.sim": false,
+    "GOLD": false,
+    "EURUSD": false,
+    "US100.sim": false,
+    "": false,
+    "XXAUUSD": false,
+    "XAUUSDXAUUSD": true
+  },
+  "bases": {
+    "sim": {
+      "from_pin": "@profile",
+      "tick_value": 0.1,
+      "tick_value_loss": 0.1,
+      "stops_level": 0,
+      "freeze_level": 0,
+      "trade_mode": 4,
+      "filling_mode": 1
+    },
+    "standard": {
+      "name": "XAUUSD",
+      "description": "Gold vs US Dollar",
+      "path": "Metals\\XAUUSD",
+      "digits": 2,
+      "point": 0.01,
+      "tick_size": 0.01,
+      "tick_value": 1.0,
+      "tick_value_loss": 1.0,
+      "contract_size": 100.0,
+      "volume_min": 0.01,
+      "volume_step": 0.01,
+      "volume_max": 50.0,
+      "stops_level": 0,
+      "freeze_level": 0,
+      "trade_mode": 4,
+      "filling_mode": 1,
+      "currency_base": "XAU",
+      "currency_profit": "USD",
+      "currency_margin": "XAU",
+      "calc_mode": 4
+    }
+  },
+  "pins": {
+    "not_gold_name": {
+      "profile": "PARITY_TEST_ONLY",
+      "symbol": "XAUUSD.sim-x",
+      "allow_usd_base_currency": true,
+      "expected_spec": {
+        "name": "XAUUSD.sim-x",
+        "description": "Simulated Trading - Rolling Gold",
+        "path": "OANDA Simulation Trading\\Simulated Trading - Rolling Commodities\\XAUUSD.sim-x",
+        "currency_base": "USD",
+        "currency_profit": "USD",
+        "currency_margin": "USD",
+        "calc_mode": 4,
+        "contract_size": 100.0,
+        "digits": 3,
+        "point": 0.001,
+        "tick_size": 0.001,
+        "volume_min": 0.01,
+        "volume_step": 0.01,
+        "volume_max": 10.0
+      }
+    }
+  },
+  "cases": [
+    {
+      "label": "XAUUSD.sim pinned and identical: accepted",
+      "base": "sim",
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": []
+    },
+    {
+      "label": "XAUUSD.sim pinned, EUR account: tick value cross-check skipped",
+      "base": "sim",
+      "pin": "@profile",
+      "account_currency": "EUR",
+      "expect": []
+    },
+    {
+      "label": "XAUUSD.sim pinned, account currency unknown",
+      "base": "sim",
+      "pin": "@profile",
+      "account_currency": "",
+      "expect": []
+    },
+    {
+      "label": "XAUUSD.sim without any pin: USD base rejected",
+      "base": "sim",
+      "pin": null,
+      "account_currency": "USD",
+      "expect": [
+        "base_currency_not_xau"
+      ]
+    },
+    {
+      "label": "XAUUSD.sim pinned but USD-base exception not allowed",
+      "base": "sim",
+      "pin": "@profile",
+      "pin_override": {
+        "allow_usd_base_currency": false
+      },
+      "account_currency": "USD",
+      "expect": [
+        "base_currency_not_xau"
+      ]
+    },
+    {
+      "label": "other symbol name than the pin (XAUUSD.sim2): not pinned, rejected",
+      "base": "sim",
+      "spec": {
+        "name": "XAUUSD.sim2"
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "base_currency_not_xau"
+      ]
+    },
+    {
+      "label": "name differs only in case: not pinned, rejected",
+      "base": "sim",
+      "spec": {
+        "name": "xauusd.sim"
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "base_currency_not_xau"
+      ]
+    },
+    {
+      "label": "pinned name that is not a gold name: exception refused",
+      "base": "sim",
+      "spec": {
+        "name": "XAUUSD.sim-x",
+        "path": "OANDA Simulation Trading\\Simulated Trading - Rolling Commodities\\XAUUSD.sim-x"
+      },
+      "pin": "not_gold_name",
+      "account_currency": "USD",
+      "expect": [
+        "base_currency_not_xau"
+      ]
+    },
+    {
+      "label": "pinned description changed",
+      "base": "sim",
+      "spec": {
+        "description": "Simulated Trading - Rolling Gold 2"
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "pin_mismatch_description"
+      ]
+    },
+    {
+      "label": "pinned path changed",
+      "base": "sim",
+      "spec": {
+        "path": "OANDA Simulation Trading\\Metals\\XAUUSD.sim"
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "pin_mismatch_path"
+      ]
+    },
+    {
+      "label": "silver behind the gold name: not identified as gold",
+      "base": "sim",
+      "spec": {
+        "description": "Simulated Trading - Rolling Silver",
+        "path": "OANDA Simulation Trading\\Simulated Trading - Rolling Commodities\\XAGUSD.sim"
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "not_identified_as_gold",
+        "pin_mismatch_description",
+        "pin_mismatch_path"
+      ]
+    },
+    {
+      "label": "pinned base currency changed to XAU",
+      "base": "sim",
+      "spec": {
+        "currency_base": "XAU"
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "pin_mismatch_currency_base"
+      ]
+    },
+    {
+      "label": "pinned profit currency changed to EUR",
+      "base": "sim",
+      "spec": {
+        "currency_profit": "EUR"
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "base_currency_not_xau",
+        "profit_currency_not_usd",
+        "pin_mismatch_currency_profit"
+      ]
+    },
+    {
+      "label": "pinned margin currency changed to XAU",
+      "base": "sim",
+      "spec": {
+        "currency_margin": "XAU"
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "pin_mismatch_currency_margin"
+      ]
+    },
+    {
+      "label": "pinned margin currency changed to EUR",
+      "base": "sim",
+      "spec": {
+        "currency_margin": "EUR"
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "margin_currency_invalid",
+        "pin_mismatch_currency_margin"
+      ]
+    },
+    {
+      "label": "margin currency not reported",
+      "base": "sim",
+      "spec": {
+        "currency_margin": ""
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "margin_currency_missing",
+        "pin_mismatch_currency_margin"
+      ]
+    },
+    {
+      "label": "pinned calc mode changed to CFD (2)",
+      "base": "sim",
+      "spec": {
+        "calc_mode": 2
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "pin_mismatch_calc_mode"
+      ]
+    },
+    {
+      "label": "pinned calc mode changed to FUTURES (1)",
+      "base": "sim",
+      "spec": {
+        "calc_mode": 1
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "calc_mode_unsupported",
+        "pin_mismatch_calc_mode"
+      ]
+    },
+    {
+      "label": "pinned contract size changed to 10",
+      "base": "sim",
+      "spec": {
+        "contract_size": 10.0
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "tick_value_mismatch",
+        "tick_value_loss_mismatch",
+        "contract_not_100oz",
+        "pin_mismatch_contract_size"
+      ]
+    },
+    {
+      "label": "pinned contract size off by 0.01 oz",
+      "base": "sim",
+      "spec": {
+        "contract_size": 100.01
+      },
+      "pin": "@profile",
+      "account_currency": "EUR",
+      "expect": [
+        "contract_not_100oz",
+        "pin_mismatch_contract_size"
+      ]
+    },
+    {
+      "label": "pinned digits changed to 2",
+      "base": "sim",
+      "spec": {
+        "digits": 2
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "point_digits_mismatch",
+        "pin_mismatch_digits"
+      ]
+    },
+    {
+      "label": "digits out of range",
+      "base": "sim",
+      "spec": {
+        "digits": 9
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "digits_out_of_range",
+        "pin_mismatch_digits"
+      ]
+    },
+    {
+      "label": "pinned point changed to 0.01",
+      "base": "sim",
+      "spec": {
+        "point": 0.01
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "point_digits_mismatch",
+        "tick_size_below_point",
+        "pin_mismatch_point"
+      ]
+    },
+    {
+      "label": "pinned tick size changed to 0.01",
+      "base": "sim",
+      "spec": {
+        "tick_size": 0.01
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "tick_value_mismatch",
+        "tick_value_loss_mismatch",
+        "pin_mismatch_tick_size"
+      ]
+    },
+    {
+      "label": "pinned volume_min changed to 0.1",
+      "base": "sim",
+      "spec": {
+        "volume_min": 0.1
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "pin_mismatch_volume_min"
+      ]
+    },
+    {
+      "label": "pinned volume_step changed to 0.1",
+      "base": "sim",
+      "spec": {
+        "volume_step": 0.1
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "volume_min_not_step_multiple",
+        "pin_mismatch_volume_step"
+      ]
+    },
+    {
+      "label": "pinned volume_max changed to 100",
+      "base": "sim",
+      "spec": {
+        "volume_max": 100.0
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "pin_mismatch_volume_max"
+      ]
+    },
+    {
+      "label": "volume_max below volume_min",
+      "base": "sim",
+      "spec": {
+        "volume_max": 0.005
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "volume_max_below_min",
+        "volume_step_above_max",
+        "pin_mismatch_volume_max"
+      ]
+    },
+    {
+      "label": "tick value zero: invalid, nothing else checked",
+      "base": "sim",
+      "spec": {
+        "tick_value": 0.0
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "tick_value_invalid"
+      ]
+    },
+    {
+      "label": "several invalid numbers listed together",
+      "base": "sim",
+      "spec": {
+        "point": 0.0,
+        "volume_step": -1.0
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "point_invalid",
+        "volume_step_invalid"
+      ]
+    },
+    {
+      "label": "tick value 10x contract x tick size",
+      "base": "sim",
+      "spec": {
+        "tick_value": 1.0
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "tick_value_mismatch"
+      ]
+    },
+    {
+      "label": "tick value within 1% tolerance",
+      "base": "sim",
+      "spec": {
+        "tick_value": 0.1009
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": []
+    },
+    {
+      "label": "loss tick value off",
+      "base": "sim",
+      "spec": {
+        "tick_value_loss": 0.2
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "tick_value_loss_mismatch"
+      ]
+    },
+    {
+      "label": "trading disabled",
+      "base": "sim",
+      "spec": {
+        "trade_mode": 0
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "trading_disabled"
+      ]
+    },
+    {
+      "label": "negative stops level",
+      "base": "sim",
+      "spec": {
+        "stops_level": -1
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "negative_stops_or_freeze_level"
+      ]
+    },
+    {
+      "label": "negative freeze level",
+      "base": "sim",
+      "spec": {
+        "freeze_level": -5
+      },
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": [
+        "negative_stops_or_freeze_level"
+      ]
+    },
+    {
+      "label": "standard XAUUSD, no pin: accepted",
+      "base": "standard",
+      "pin": null,
+      "account_currency": "USD",
+      "expect": []
+    },
+    {
+      "label": "standard XAUUSD while the profile pins XAUUSD.sim: spec fine (health blocks the wrong symbol)",
+      "base": "standard",
+      "pin": "@profile",
+      "account_currency": "USD",
+      "expect": []
+    },
+    {
+      "label": "standard XAUUSD reporting base USD: rejected",
+      "base": "standard",
+      "spec": {
+        "currency_base": "USD"
+      },
+      "pin": null,
+      "account_currency": "USD",
+      "expect": [
+        "base_currency_not_xau"
+      ]
+    },
+    {
+      "label": "standard XAUUSD, lower-case currencies accepted",
+      "base": "standard",
+      "spec": {
+        "currency_base": "xau",
+        "currency_profit": "usd",
+        "currency_margin": "usd"
+      },
+      "pin": null,
+      "account_currency": "usd",
+      "expect": []
+    },
+    {
+      "label": "standard XAUUSD, base currency not reported",
+      "base": "standard",
+      "spec": {
+        "currency_base": ""
+      },
+      "pin": null,
+      "account_currency": "USD",
+      "expect": []
+    },
+    {
+      "label": "standard XAUUSD, volume_min not a step multiple",
+      "base": "standard",
+      "spec": {
+        "volume_min": 0.015
+      },
+      "pin": null,
+      "account_currency": "USD",
+      "expect": [
+        "volume_min_not_step_multiple"
+      ]
+    },
+    {
+      "label": "standard XAUUSD, EUR profit currency",
+      "base": "standard",
+      "spec": {
+        "currency_profit": "EUR"
+      },
+      "pin": null,
+      "account_currency": "USD",
+      "expect": [
+        "profit_currency_not_usd"
+      ]
+    },
+    {
+      "label": "standard XAUUSD, CFD index calc mode (3) unsupported",
+      "base": "standard",
+      "spec": {
+        "calc_mode": 3
+      },
+      "pin": null,
+      "account_currency": "USD",
+      "expect": [
+        "calc_mode_unsupported"
+      ]
+    },
+    {
+      "label": "standard XAUUSD, FOREX calc mode (0) supported",
+      "base": "standard",
+      "spec": {
+        "calc_mode": 0
+      },
+      "pin": null,
+      "account_currency": "USD",
+      "expect": []
+    },
+    {
+      "label": "standard XAUUSD, FOREX_NO_LEVERAGE calc mode (5) supported",
+      "base": "standard",
+      "spec": {
+        "calc_mode": 5
+      },
+      "pin": null,
+      "account_currency": "USD",
+      "expect": []
+    }
+  ]
+}

@@ -3,7 +3,26 @@ __pycache__/
 *.pyc
 .venv/
 .env
-data/
-backups/
-logs/
+.env.*
+# Runtime folders at the repository root only. Leading slash matters: a bare `data/`
+# also hid python/titan/data/ (the MT5 connector package) from git.
+/data/
+/backups/
+/logs/
 *.ex5
+# Local databases, MT5 startup configs and anything that may hold credentials
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.ini
+*.key
+*.pem
+*.pfx
+*credentials*
+*secret*
+.claude/settings.local.json
+# Omar's confirmed account identity (login, server) lives only on his PC
+/config/local/
+# Audit and evaluation reports name the account: they stay on Omar's PC
+/reports/
