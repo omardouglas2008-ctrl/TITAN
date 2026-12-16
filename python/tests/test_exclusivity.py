@@ -297,6 +297,9 @@ def test_cli_clean_account_exit_0_and_writes_reports(monkeypatch, tmp_path, caps
     assert data["verdict"] == "EXCLUSIVE" and data["since_utc"] == "2026-12-17T14:00:00Z"
     assert data["read_only"] is True and "EXCLUSIVE" in md
     assert fake.trading_calls == []
+    from titan.storage import db as dbmod                 # verdict stored for the daily reports
+    conn = dbmod.connect(tmp_path / "data" / "titan.db")
+    assert audit.last_audit(conn, "OANDA-Demo-1", 123456) == {"ts_utc": NOW, "verdict": "EXCLUSIVE"}
 
 
 def test_cli_nasdaqday_leftovers_exit_1_and_nothing_is_touched(monkeypatch, tmp_path):

@@ -177,8 +177,10 @@ def test_check_mode_reports_stale_file(tmp_path, monkeypatch, capsys):
     stale.write_text("// old\n", encoding="utf-8")
     cases = tmp_path / "SpecParityCases.mqh"                     # missing counts as stale
     monkeypatch.setattr(codegen, "PIN_FILE", stale)
+    rules = tmp_path / "EntryRuleCases.mqh"
     monkeypatch.setattr(codegen, "CASES_FILE", cases)
-    assert codegen.stale_files() == [stale, cases]
+    monkeypatch.setattr(codegen, "ENTRY_RULE_FILE", rules)
+    assert codegen.stale_files() == [stale, cases, rules]
     assert codegen.main(["--check"]) == 1
     assert "stale:" in capsys.readouterr().out
     assert stale.read_text(encoding="utf-8") == "// old\n"         # --check never writes

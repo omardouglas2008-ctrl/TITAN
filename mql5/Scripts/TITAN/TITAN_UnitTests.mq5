@@ -16,6 +16,8 @@
 #include <TITAN/Bridge/StatusWriter.mqh>
 #include <TITAN/Generated/InstrumentPin.mqh>
 #include <TITAN/Generated/SpecParityCases.mqh>
+#include <TITAN/Risk/EntryRules.mqh>
+#include <TITAN/Generated/EntryRuleCases.mqh>
 
 int g_pass = 0, g_fail = 0;
 
@@ -147,6 +149,54 @@ void OnStart(void)
    sim.volume_max = 20.0;
    Check("XAUUSD.sim differing from the pin is rejected",
          TitanSpecProblems(sim, "USD", pin) == "pin_mismatch_volume_max;");
+
+   // --- entry rules approved 2026-12-16 (shared cases with Python) ---
+   int streak_fail = 0;
+   for(int i = 0; i < TitanStreakCaseCount(); i++)
+     {
+      string label;
+      datetime now_utc, until_want, until_got;
+      datetime closes[];
+      double nets[];
+      bool allowed;
+      int streak;
+      if(!TitanStreakCase(i, label, now_utc, closes, nets, allowed, until_want))
+        {
+         streak_fail++;
+         continue;
+        }
+      bool blocked = TitanLossStreakBlocks(closes, nets, ArraySize(closes), now_utc, until_got, streak);
+      if(blocked == allowed || (blocked && until_got != until_want))
+        {
+         streak_fail++;
+         PrintFormat("   streak %d '%s': blocked=%s until %s", i, label, blocked ? "true" : "false",
+                     TimeToString(until_got, TIME_DATE | TIME_SECONDS));
+        }
+     }
+   Check(StringFormat("loss streak: %d shared cases match Python", TitanStreakCaseCount()),
+         TitanStreakCaseCount() > 0 && streak_fail == 0);
+   int loser_fail = 0;
+   for(int i = 0; i < TitanLoserCaseCount(); i++)
+     {
+      string label, symbol, side;
+      string syms[], sides[];
+      double opens[], currents[], floats[];
+      bool allowed;
+      if(!TitanLoserCase(i, label, symbol, side, syms, sides, opens, currents, floats, allowed))
+        {
+         loser_fail++;
+         continue;
+        }
+      bool refused = TitanAddsToLoser(symbol, side, syms, sides, opens, currents, floats, ArraySize(syms));
+      if(refused == allowed)
+        {
+         loser_fail++;
+         PrintFormat("   add-to-loser %d '%s': refused=%s", i, label, refused ? "true" : "false");
+        }
+     }
+   Check(StringFormat("no adding to a loser: %d shared cases match Python", TitanLoserCaseCount()),
+         TitanLoserCaseCount() > 0 && loser_fail == 0);
+   Check("loss-streak limit is 2", TITAN_LOSS_STREAK_LIMIT == 2);
 
    // --- magic range / JSON ---
    Check("own magic", TitanIsOwnMagic(7700003));

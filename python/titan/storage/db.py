@@ -108,6 +108,31 @@ MIGRATIONS: list[str] = [
         updated_utc TEXT NOT NULL
     );
     """,
+    # v5 — Real FTMO Evaluation Mode (Packages 2-3, approved 2026-12-16): exclusivity audits and
+    # the two daily reports. Read-only records; nothing here is read by risk or execution code.
+    """
+    CREATE TABLE exclusivity_audits (
+        id INTEGER PRIMARY KEY,
+        ts_utc TEXT NOT NULL,
+        server TEXT NOT NULL,
+        login INTEGER NOT NULL,
+        verdict TEXT NOT NULL CHECK (verdict IN ('EXCLUSIVE','NOT_EXCLUSIVE','UNVERIFIED')),
+        since_utc TEXT,
+        findings_json TEXT NOT NULL
+    );
+    CREATE INDEX ix_exclusivity_account ON exclusivity_audits(server, login, ts_utc);
+    CREATE TABLE evaluation_reports (
+        id INTEGER PRIMARY KEY,
+        ts_utc TEXT NOT NULL,
+        date_prague TEXT NOT NULL,
+        report TEXT NOT NULL CHECK (report IN ('ACTUAL_FREE_TRIAL','FULL_CHALLENGE_SHADOW')),
+        server TEXT NOT NULL,
+        login INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        report_json TEXT NOT NULL
+    );
+    CREATE INDEX ix_evaluation_reports ON evaluation_reports(server, login, report, ts_utc);
+    """,
 ]
 
 

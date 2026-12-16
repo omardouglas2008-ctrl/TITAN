@@ -127,6 +127,42 @@
     "policy_status": "PROPOSED",
     "note": "FTMO limits apply to the whole account. Until Omar approves the policy and it is implemented and tested (Phase 2 Risk Guardian), TITAN may not trade on an account with positions it doesn't own. Live trading stays disabled."
   },
+  "evaluation": {
+    "mode": "REAL_EVALUATION",
+    "influences_trading": false,
+    "note": "Omar 2026-12-16: treat the Free Trial exactly like a paid Challenge. These objectives are measured and reported only. They never feed risk sizing, entries, strategy choice or trade frequency (enforced: influences_trading must be false), so TITAN never chases a target or trades to fill minimum days.",
+    "actual": {
+      "name": "ACTUAL_FREE_TRIAL",
+      "basis": "FTMO US 2-Step Free Trial ($10,000): Challenge objectives with a 5% target and 2 minimum trading days",
+      "profit_target_pct": 5.0,
+      "max_daily_loss_pct": 5.0,
+      "max_loss_pct": 10.0,
+      "min_trading_days": 2,
+      "duration_days": 14,
+      "no_trade_deadline_days": 7,
+      "verified_on": "2026-12-16",
+      "sources": [
+        "https://ftmo.oanda.com/ftmo-free-trial/",
+        "https://ftmo.oanda.com/trading-objectives/#2-step"
+      ]
+    },
+    "shadow": {
+      "name": "FULL_CHALLENGE_SHADOW",
+      "basis": "FTMO Challenge 2-Step, Phase 1 (paid), same initial capital",
+      "profit_target_pct": 10.0,
+      "max_daily_loss_pct": 5.0,
+      "max_loss_pct": 10.0,
+      "min_trading_days": 4,
+      "duration_days": null,
+      "no_trade_deadline_days": null,
+      "verified_on": "2026-12-16",
+      "sources": [
+        "https://ftmo.oanda.com/trading-objectives/#2-step"
+      ],
+      "note": "No time-limit objective is listed for the 2-Step on ftmo.oanda.com (2026-12-16). The shadow can only be measured while the trial account exists: if the trial ends first, the shadow is reported INCOMPLETE."
+    },
+    "approved": "Omar 2026-12-16 (Package 3): two separate profiles and reports; the shadow never affects execution, risk, strategy selection or position sizing."
+  },
   "live_trading_enabled": false,
   "payout_planning": {
     "note": "Planning figures only. Never an input to risk sizing, strategy selection or trade frequency. A Free Trial pays nothing; these figures apply to a later funded account.",

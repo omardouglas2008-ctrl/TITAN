@@ -11,6 +11,8 @@ Writes
   mql5/Include/TITAN/Generated/SpecParityCases.mqh
       The shared spec-check cases of python/tests/fixtures/spec_parity_cases.json, so the MQL5
       unit-test script checks the EA against the same expectations the Python tests use.
+  mql5/Include/TITAN/Generated/EntryRuleCases.mqh
+      The shared cases of the two entry rules (python/tests/fixtures/entry_rule_cases.json).
 
 Approved 2026-12-16 (Package 1): "The MQL5 validation must use the same verified specification
 and reject any mismatch."
@@ -32,6 +34,8 @@ PARITY_FIXTURE = REPO / "python" / "tests" / "fixtures" / "spec_parity_cases.jso
 GENERATED_DIR = REPO / "mql5" / "Include" / "TITAN" / "Generated"
 PIN_FILE = GENERATED_DIR / "InstrumentPin.mqh"
 CASES_FILE = GENERATED_DIR / "SpecParityCases.mqh"
+ENTRY_RULE_FIXTURE = REPO / "python" / "tests" / "fixtures" / "entry_rule_cases.json"
+ENTRY_RULE_FILE = GENERATED_DIR / "EntryRuleCases.mqh"
 
 # SymbolSpec fields a parity case must give (usd_base_explicit is derived from the pin).
 SPEC_FIELDS = tuple(f.name for f in fields(SymbolSpec) if f.name != "usd_base_explicit")
@@ -272,10 +276,92 @@ def render_cases(path: Path = PARITY_FIXTURE, profile_path: Path = DEFAULT_PROFI
             "#endif\n")
 
 
+# ---------- entry-rule cases (Omar 2026-12-16: loss streak, no adding to a loser) ----------
+
+def mql_datetime(text: object) -> str:
+    from datetime import datetime, timezone
+    if not isinstance(text, str) or not text.endswith("Z"):
+        raise CodegenError(f"expected a UTC time ending in Z, got {text!r}")
+    t = datetime.fromisoformat(text[:-1] + "+00:00").astimezone(timezone.utc)
+    if t.microsecond:
+        raise CodegenError(f"sub-second time {text!r} can't be an MQL5 datetime")
+    return f"D'{t:%Y.%m.%d %H:%M:%S}'"
+
+
+def load_entry_rule_cases(path: Path = ENTRY_RULE_FIXTURE) -> dict:
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    if raw.get("schema") != 1:
+        raise CodegenError("entry-rule fixture schema must be 1")
+    for c in raw["loss_streak"]:
+        if not c["allowed"] and "until_utc" not in c:
+            raise CodegenError(f"blocked case {c['label']!r} needs until_utc")
+    return raw
+
+
+def render_entry_rule_cases(path: Path = ENTRY_RULE_FIXTURE) -> str:
+    raw = load_entry_rule_cases(path)
+    streak, loser = raw["loss_streak"], raw["add_to_loser"]
+    sb = []
+    for i, c in enumerate(streak):
+        n = len(c["closed"])
+        lines = [f"      case {i}:",
+                 f"         label = {mql_str(c['label'])};",
+                 f"         now_utc = {mql_datetime(c['now_utc'])};",
+                 f"         allowed = {mql_bool(c['allowed'])};",
+                 f"         until_utc = {mql_datetime(c['until_utc']) if 'until_utc' in c else '0'};",
+                 f"         ArrayResize(close_utc, {n});",
+                 f"         ArrayResize(net, {n});"]
+        for k, (t, v) in enumerate(c["closed"]):
+            lines.append(f"         close_utc[{k}] = {mql_datetime(t)}; net[{k}] = {mql_double(v)};")
+        lines.append("         return(true);")
+        sb.append("\n".join(lines))
+    lb = []
+    for i, c in enumerate(loser):
+        n = len(c["open"])
+        lines = [f"      case {i}:",
+                 f"         label = {mql_str(c['label'])};",
+                 f"         symbol = {mql_str(c['symbol'])};",
+                 f"         side = {mql_str(c['side'])};",
+                 f"         allowed = {mql_bool(c['allowed'])};"]
+        for arr in ("syms", "sides", "opens", "currents", "floats"):
+            lines.append(f"         ArrayResize({arr}, {n});")
+        for k, o in enumerate(c["open"]):
+            lines.append(f"         syms[{k}] = {mql_str(o['symbol'])}; sides[{k}] = {mql_str(o['side'])}; "
+                         f"opens[{k}] = {mql_double(o['price_open'])}; "
+                         f"currents[{k}] = {mql_double(o['price_current'])}; "
+                         f"floats[{k}] = {mql_double(o['floating'])};")
+        lines.append("         return(true);")
+        lb.append("\n".join(lines))
+    rel = _rel(Path(path))
+    return (_HEADER.format(src=rel) +
+            "#ifndef TITAN_GENERATED_ENTRY_RULE_CASES_MQH\n"
+            "#define TITAN_GENERATED_ENTRY_RULE_CASES_MQH\n\n"
+            f"int TitanStreakCaseCount(void) {{ return({len(streak)}); }}\n\n"
+            "// Loss-streak case i: TitanLossStreakBlocks must return !allowed (and until_utc when blocked).\n"
+            "bool TitanStreakCase(const int i, string &label, datetime &now_utc, datetime &close_utc[],\n"
+            "                     double &net[], bool &allowed, datetime &until_utc)\n"
+            "  {\n"
+            "   label = \"\";\n   now_utc = 0;\n   allowed = false;\n   until_utc = 0;\n"
+            "   ArrayResize(close_utc, 0);\n   ArrayResize(net, 0);\n"
+            "   switch(i)\n     {\n" + "\n".join(sb) + "\n     }\n   return(false);\n  }\n\n"
+            f"int TitanLoserCaseCount(void) {{ return({len(loser)}); }}\n\n"
+            "// Add-to-loser case i: TitanAddsToLoser must return !allowed.\n"
+            "bool TitanLoserCase(const int i, string &label, string &symbol, string &side, string &syms[],\n"
+            "                    string &sides[], double &opens[], double &currents[], double &floats[],\n"
+            "                    bool &allowed)\n"
+            "  {\n"
+            "   label = \"\";\n   symbol = \"\";\n   side = \"\";\n   allowed = false;\n"
+            "   ArrayResize(syms, 0);\n   ArrayResize(sides, 0);\n   ArrayResize(opens, 0);\n"
+            "   ArrayResize(currents, 0);\n   ArrayResize(floats, 0);\n"
+            "   switch(i)\n     {\n" + "\n".join(lb) + "\n     }\n   return(false);\n  }\n\n"
+            "#endif\n")
+
+
 # ---------- CLI ----------
 
 def outputs(profile_path: Path = DEFAULT_PROFILE) -> dict[Path, str]:
-    return {PIN_FILE: render_pin(profile_path), CASES_FILE: render_cases(profile_path=profile_path)}
+    return {PIN_FILE: render_pin(profile_path), CASES_FILE: render_cases(profile_path=profile_path),
+            ENTRY_RULE_FILE: render_entry_rule_cases()}
 
 
 def stale_files(profile_path: Path = DEFAULT_PROFILE) -> list[Path]:

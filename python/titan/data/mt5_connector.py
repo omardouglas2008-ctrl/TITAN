@@ -365,6 +365,15 @@ class MT5Connector:
                               self._records("history_deals_get", lo, hi), server_utc_offset_s)
         return sort_deals(d for d in deals if from_utc <= d.time_utc < to_utc)
 
+    def contract_values(self, name: str) -> tuple[float, float] | None:
+        """(tick_size, tick_value_loss) of any symbol, for risk-to-stop figures in reports, or None
+        when the terminal doesn't report usable values (the risk is then shown as unbounded)."""
+        s = self._call("symbol_info", name)
+        if s is None:
+            return None
+        ts, tvl = getattr(s, "trade_tick_size", None), getattr(s, "trade_tick_value_loss", None)
+        return (float(ts), float(tvl)) if _finite_pos(ts) and _finite_pos(tvl) else None
+
     # ---------- prices ----------
 
     def last_tick(self, name: str, wait_s: float = 0.0, poll_s: float = 0.5) -> TickSnapshot:

@@ -14,12 +14,14 @@ It never sends, modifies, closes or cancels anything; foreign positions are only
 Exit codes
   0  EXCLUSIVE      1  NOT_EXCLUSIVE      5  UNVERIFIED (treated as not exclusive)
   2  MT5 data could not be read           3  configuration invalid or account identity missing
+  4  database unavailable (the verdict is stored there; the daily reports read it back)
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import sqlite3
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -27,13 +29,14 @@ from pathlib import Path
 from titan.common.config import ConfigError, default_account_file, load_risk_config
 from titan.common.logging_setup import setup_logging
 from titan.data.mt5_connector import MT5Connector, MT5Unavailable
+from titan.storage import db as dbmod
 from titan.exclusivity import (ChartReportError, Finding, Verdict, assess_exclusivity,
                                load_chart_report, render_markdown)
 
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = REPO / "config" / "ftmo_us_free_trial_2step_swing_10k.json"
 EXIT = {Verdict.EXCLUSIVE: 0, Verdict.NOT_EXCLUSIVE: 1, Verdict.UNVERIFIED: 5}
-EXIT_MT5, EXIT_CONFIG = 2, 3
+EXIT_MT5, EXIT_CONFIG, EXIT_DB = 2, 3, 4
 INFO_LOOKBACK = timedelta(days=14)     # deals listed for information when no removal time is given
 
 
@@ -60,6 +63,7 @@ def main(argv: list[str] | None = None, now_utc: datetime | None = None) -> int:
                     help="when Omar removed NasdaqDay, with UTC offset (e.g. 2026-12-16T15:00-06:00)")
     ap.add_argument("--chart-report", default=None, help="TITAN_AccountAudit output (default: Common Files)")
     ap.add_argument("--out", default=str(REPO / "reports"), help="report folder (git-ignored)")
+    ap.add_argument("--db", default=str(REPO / "data" / "titan.db"))
     args = ap.parse_args(argv)
 
     setup_logging(REPO / "logs")
@@ -121,7 +125,32 @@ def main(argv: list[str] | None = None, now_utc: datetime | None = None) -> int:
     (out / f"{stem}.json").write_text(json.dumps(res.to_json(), indent=2), encoding="utf-8")
     print(md)
     print(f"Report: {out / (stem + '.md')}")
+    try:
+        conn = dbmod.connect(args.db)
+        with conn:
+            store_audit(conn, res)
+        conn.close()
+    except (dbmod.MigrationError, dbmod.DatabaseCorrupt, sqlite3.Error, OSError) as exc:
+        print(f"DATABASE ERROR: verdict not stored: {exc}", file=sys.stderr)
+        return EXIT_DB
     return EXIT[res.verdict]
+
+
+def store_audit(conn: sqlite3.Connection, res) -> None:
+    data = res.to_json()
+    conn.execute("INSERT INTO exclusivity_audits(ts_utc, server, login, verdict, since_utc, findings_json)"
+                 " VALUES (?,?,?,?,?,?)",
+                 (data["checked_utc"], res.server, res.login, res.verdict.value, data["since_utc"],
+                  json.dumps(data["findings"])))
+
+
+def last_audit(conn: sqlite3.Connection, server: str, login: int) -> dict | None:
+    """The newest stored verdict for this account: {"ts_utc": datetime, "verdict": str}."""
+    row = conn.execute("SELECT ts_utc, verdict FROM exclusivity_audits WHERE server=? AND login=?"
+                       " ORDER BY ts_utc DESC, id DESC LIMIT 1", (server, login)).fetchone()
+    if row is None:
+        return None
+    return {"ts_utc": parse_utc(row["ts_utc"]), "verdict": row["verdict"]}
 
 
 if __name__ == "__main__":
