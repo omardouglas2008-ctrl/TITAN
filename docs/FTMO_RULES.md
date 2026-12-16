@@ -21,15 +21,18 @@ never hard-coded.
 ## FTMO US Free Trial — Omar's current target (checked 2026-12-16, ftmo.oanda.com)
 
 Profile: `config/ftmo_us_free_trial_2step_swing_10k.json` ($10,000). FTMO US is FTMO's US
-offering with broker OANDA Corporation (`.sim` symbols). The 2-Step trial is assumed until Omar
-confirms the product in his Client Area.
+offering with broker OANDA Corporation (`.sim` symbols). **Omar confirmed a 2-Step Free Trial on
+2026-12-16.** FTMO US: the trial uses the FTMO Challenge Trading Objectives with two changes,
+target 10% → 5% and minimum trading days 4 → 2. Free Trial results don't count toward an FTMO
+Rewards Account. Re-checked against the official 2-Step objectives on 2026-12-16:
 
 | Rule | 2-Step Free Trial | Source |
 |---|---|---|
 | Profit target | 5% (halved from 10%) | [FTMO US Free Trial](https://ftmo.oanda.com/ftmo-free-trial/) |
-| Maximum Daily Loss | 5% ($500), reset 00:00 CE(S)T, same mechanics as above | Free Trial page, [Trading Objectives](https://ftmo.oanda.com/trading-objectives/) |
-| Maximum Loss | 10% static (equity floor $9,000) | Free Trial page |
-| Minimum trading days | 2 (4 on the paid product) | Free Trial page |
+| Maximum Daily Loss | 5% of initial ($500). Limit = balance at 00:00 CE(S)T − $500; on the first day the initial capital is used. Equity (balance + open P/L ± swaps − commissions) must stay above it | Free Trial page, [2-Step Trading Objectives](https://ftmo.oanda.com/trading-objectives/#2-step) |
+| Maximum Loss | 10% of initial, static: equity must stay above $9,000 | Free Trial page, 2-Step Trading Objectives |
+| Minimum trading days | 2 (4 on the paid product). A trading day = a day 00:00–23:59:59 CE(S)T on which at least one position is opened | Free Trial page, 2-Step Trading Objectives |
+| Limits apply to | the whole account, whoever opened the positions (NasdaqDay included) | 2-Step Trading Objectives; see `SHARED_ACCOUNT_POLICY.md` |
 | Duration | 14 days; ends early when every objective is met, any is breached, or nothing is traded in the first 7 days | Free Trial page |
 | Trials | Unlimited, one at a time | Free Trial page |
 | 1-Step / Instant trials (not modelled) | 3% daily, trailing 10% Max Loss, consistency 50% / 30% | Free Trial page |

@@ -13,9 +13,12 @@ login number is never committed to GitHub.
   **`OANDA-Demo-1`** (login ending 056, company OANDA Corporation, hedging, 1:30, USD), checked
   against his FTMO Client Area. FTMO US = ftmo.oanda.com, broker OANDA Corporation, `.sim`
   symbols ([how it works](https://ftmo.oanda.com/how-it-works/)).
-- **Still to confirm:** which Free Trial product it is. The profile assumes **2-Step**
-  (`product.assumption_status = UNCONFIRMED`). The FTMO US Free Trial page
-  ([ftmo.oanda.com/ftmo-free-trial](https://ftmo.oanda.com/ftmo-free-trial/), read 2026-12-16):
+- **Product confirmed by Omar (2026-12-16): $10,000 Free Trial, 2-Step**
+  (`product.challenge_status = CONFIRMED`). It stays separate from the $100k challenge profile.
+  The FTMO US Free Trial page
+  ([ftmo.oanda.com/ftmo-free-trial](https://ftmo.oanda.com/ftmo-free-trial/), re-read 2026-12-16)
+  says the trial uses the FTMO Challenge Trading Objectives with two changes (target 10% → 5%,
+  minimum days 4 → 2):
 
 | | 2-Step trial | 1-Step trial | Instant trial |
 |---|---|---|---|
@@ -26,9 +29,10 @@ login number is never committed to GitHub.
 | Consistency rule | none | 50% | 30% |
 | Duration | 14 days; ends early on pass, breach, or no trade in the first 7 days | same | same |
 
-  Only the 2-Step trial fits this profile. A 1-Step or Instant trial needs a different profile
-  **and** new internal limits approved by Omar (TITAN's 3% daily stop is not stricter than a 3%
-  FTMO limit, so the loader would refuse it anyway).
+  The 1-Step and Instant columns are for reference only; this profile models the 2-Step trial.
+- **Other bots on the account:** NasdaqDay trades the same trial. How TITAN accounts for that is in
+  `docs/SHARED_ACCOUNT_POLICY.md` (proposed; TITAN doesn't trade a shared account until approved
+  and implemented).
 
 ## The identity file (on Omar's PC only)
 `config/local/` is git-ignored. For the trial profile the file is

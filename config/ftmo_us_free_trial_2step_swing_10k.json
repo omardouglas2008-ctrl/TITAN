@@ -4,9 +4,23 @@
   "verified_on": "2026-12-16",
   "sources": [
     "https://ftmo.oanda.com/ftmo-free-trial/",
-    "https://ftmo.oanda.com/trading-objectives/",
+    "https://ftmo.oanda.com/trading-objectives/#2-step",
     "https://ftmo.oanda.com/simulated-assets/#xauusd.sim"
   ],
+  "product": {
+    "provider": "FTMO US (ftmo.oanda.com, broker OANDA Corporation)",
+    "type": "FREE_TRIAL",
+    "challenge": "2-Step",
+    "challenge_status": "CONFIRMED",
+    "confirmed_by": "Omar",
+    "confirmed_on": "2026-12-16T00:46Z",
+    "note": "Omar confirmed a $10,000 2-Step Free Trial. FTMO US: the Free Trial uses the FTMO Challenge Trading Objectives with two changes, Profit Target 10% -> 5% and Minimum Trading Days 4 -> 2. Separate from the $100k challenge profile (config/ftmo_2step_swing_100k.json).",
+    "duration_days": 14,
+    "ends_when": "14 days pass, every Trading Objective is met, any objective is breached, or no trade in the first 7 days",
+    "one_trial_at_a_time": true,
+    "counts_toward_rewards_account": false,
+    "new_trial_means_new_login": "expected; a new login fails server_matches until Omar re-confirms it"
+  },
   "ftmo": {
     "initial_capital": 10000.0,
     "currency": "USD",
@@ -27,7 +41,9 @@
     "min_trading_days": 2,
     "news_restriction": false,
     "weekend_holding_allowed": true,
-    "nominal_leverage": "1:30 Swing account; XAUUSD.sim itself is 1:20 on Swing (1:66.67 standard, margin 1.5%) per ftmo.oanda.com 2026-12-16"
+    "nominal_leverage": "1:30 Swing account; XAUUSD.sim itself is 1:20 on Swing (1:66.67 standard, margin 1.5%) per ftmo.oanda.com 2026-12-16",
+    "daily_loss_first_day_basis": "initial_capital",
+    "trading_day_definition": "a day (00:00:00-23:59:59 CE(S)T) on which at least one position is opened"
   },
   "internal": {
     "daily_loss_stop_pct": 3.0,
@@ -56,7 +72,7 @@
     "by": "Omar",
     "on": "2026-12-13",
     "record": "docs/DECISIONS.md",
-    "note": "Internal limits are the approved percentages, unchanged. Profile choice ($10k trial) by Omar 2026-12-15; instrument pin awaits his PR review."
+    "note": "Internal limits are the approved percentages, unchanged. Profile choice ($10k trial) by Omar 2026-12-15; 2-Step confirmed by Omar 2026-12-16; instrument pin awaits his PR review."
   },
   "account": {
     "expected_server": null,
@@ -103,6 +119,14 @@
     },
     "note": "Decision 2026-12-15 (Option A): XAUUSD.sim is accepted only because it is named here, allow_usd_base_currency is true and every pinned field matches the live terminal. Any difference blocks trading. Pinned 2026-12-16 for Omar's review in PR 5."
   },
+  "shared_account": {
+    "other_eas_on_account": [
+      "NasdaqDay (US100.sim; attached on H1 and M15)"
+    ],
+    "policy": "docs/SHARED_ACCOUNT_POLICY.md",
+    "policy_status": "PROPOSED",
+    "note": "FTMO limits apply to the whole account. Until Omar approves the policy and it is implemented and tested (Phase 2 Risk Guardian), TITAN may not trade on an account with positions it doesn't own. Live trading stays disabled."
+  },
   "live_trading_enabled": false,
   "payout_planning": {
     "note": "Planning figures only. Never an input to risk sizing, strategy selection or trade frequency. A Free Trial pays nothing; these figures apply to a later funded account.",
@@ -125,16 +149,5 @@
       "challenge_fee_status": "PROVISIONAL",
       "challenge_fee_note": "Provisional standard fee given by Omar 2026-12-14, not his confirmed purchase price. Replace with the actual checkout amount before purchase and set status CONFIRMED."
     }
-  },
-  "product": {
-    "provider": "FTMO US (ftmo.oanda.com, broker OANDA Corporation)",
-    "type": "FREE_TRIAL",
-    "assumed_challenge": "2-Step",
-    "assumption_status": "UNCONFIRMED",
-    "note": "Omar chose the $10k trial as TITAN's target profile on 2026-12-15. 2-Step is assumed and must be confirmed in the Client Area: the 1-Step trial has a 3% daily loss and a trailing Max Loss, which this profile does not model and which would need new internal limits approved by Omar.",
-    "duration_days": 14,
-    "ends_when": "14 days pass, every Trading Objective is met, any objective is breached, or no trade in the first 7 days",
-    "one_trial_at_a_time": true,
-    "new_trial_means_new_login": "expected; a new login fails server_matches until Omar re-confirms it"
   }
 }

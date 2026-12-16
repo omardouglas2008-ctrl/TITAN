@@ -140,9 +140,7 @@ Implemented 2026-12-16 (PR 5, for Omar's review):
   limits 5% daily / 10% static unchanged, Free Trial target 5% and 2 min days (informational),
   **internal limits identical to the approved ones** (no limit changed). Rules re-verified on
   ftmo.oanda.com 2026-12-16. `titan.detect` defaults to this profile; the $100k profile stays.
-- The 2-Step trial is **assumed**, not confirmed (`product.assumption_status = UNCONFIRMED`).
-  A 1-Step/Instant trial (3% daily, trailing Max Loss, consistency rule) would need a new profile
-  and new internal limits approved by Omar.
+- Trial product: see the 2026-12-16 entry below (2-Step, confirmed).
 - The login is **not** committed. Omar's confirmed identity goes in git-ignored
   `config/local/<profile>.account.json` on his PC; that file can hold only the account identity
   fields and is refused if it tries to change anything else, names another profile, or
@@ -153,3 +151,22 @@ Implemented 2026-12-16 (PR 5, for Omar's review):
   requires; it awaits Omar's review in PR 5 and can be reverted by setting the flag to false.
 - Server offset recorded as UTC+2 (measured + FTMO "GMT+2 with DST"); a DST change blocks until
   updated.
+
+## 2026-12-16 — 2-Step Free Trial confirmed; shared-account policy proposed (Omar)
+
+Omar: "My FTMO US account is a $10,000 Free Trial — 2-Step. The 2-Step account type is
+confirmed, not assumed." He asked to mark it CONFIRMED, re-verify the objectives against the
+official FTMO US rules, keep the $10k and $100k profiles separate, keep all risk limits unchanged,
+keep live trading disabled, not merge PR 5 or start Phase 2, and document how TITAN accounts for
+NasdaqDay's exposure and losses before any trading is enabled.
+- Profile: `product.challenge = "2-Step"`, `challenge_status = "CONFIRMED"`, by Omar.
+- Re-verified on ftmo.oanda.com (Free Trial page + 2-Step Trading Objectives, 2026-12-16): 5%
+  target, 5% daily loss from the 00:00 CE(S)T balance (initial capital on day 1), 10% static max
+  loss, 2 minimum trading days, 14 days, equity includes open P/L, swaps and commissions. All
+  match the profile; no value changed.
+- `$100k` profile untouched; `titan.detect` uses the $10k trial profile by default.
+- `docs/SHARED_ACCOUNT_POLICY.md` (status PROPOSED): all limits measured on the whole account;
+  TITAN never touches foreign positions; unbounded or unknown foreign risk blocks entries; foreign
+  worst case enters the headroom test; attribution kept separate. The trial profile records
+  `shared_account.policy_status = PROPOSED`. Decision for Omar before trading: share the account,
+  give TITAN the trial alone (recommended), or trade TITAN on a separate demo.

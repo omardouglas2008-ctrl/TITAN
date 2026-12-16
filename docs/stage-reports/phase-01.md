@@ -129,23 +129,28 @@ Results:
   - with the identity file: **exit 0, Health OK** — server/login match, XAUUSD.sim ACCEPTED under the pinned exception, offset +2 h confirmed = estimate (MATCH), balance $9,578.04 inside $9,000–$15,000, live trading false.
   - The identity file was written by a script that first checked the terminal showed `OANDA-Demo-1` and a login ending 056. NasdaqDay and the terminal untouched.
 
-Phase 1 verdict update: items (1)–(4) of the readiness list are done (product type still to
-confirm). **Phase 2 still waits for Omar** to (a) confirm the trial is 2-Step (1-Step/Instant
-have a 3% daily limit and trailing Max Loss, which this profile doesn't model), (b) review PR 5
-including the XAUUSD.sim pin, and (c) approve Phase 1.
+**2026-12-16, Omar confirmed a $10,000 2-Step Free Trial.** Profile marked
+`challenge_status: CONFIRMED`; 2-Step objectives re-verified on ftmo.oanda.com (all match, nothing
+changed); $100k profile kept separate and untouched. Shared-account policy for NasdaqDay written
+as a proposal: `docs/SHARED_ACCOUNT_POLICY.md`.
+
+Phase 1 verdict update: items (1)–(4) of the readiness list are done. **Phase 2 still waits for
+Omar** to (a) review PR 5, including the XAUUSD.sim pin and the shared-account policy, and
+(b) approve Phase 1. Before any trading is enabled he also chooses how TITAN and NasdaqDay share
+(or don't share) the trial (policy §10).
 
 ## Not tested / unresolved
 - **No FTMO MetaTrader 5 is installed on Omar's PC** (found: generic MetaQuotes, OANDA, STARTRADER). Compile and unit tests ran in the generic terminal on a MetaQuotes demo; FTMO server/login/spec detection hasn't happened.
 - Python connector verified only against a MetaQuotes demo; FTMO server/login, FTMO's XAUUSD spec and FTMO's server UTC offset (and its DST rule) still need `titan.detect` on the FTMO terminal.
 - GitHub Actions: all 4 jobs (Ubuntu/Windows × Python 3.11/3.13) passed on the corrective PR.
 - `titan.detect` doesn't wait for the first quote after adding a symbol to Market Watch (fails closed; re-run works).
-- ~~FTMO trial server/rules~~ resolved 2026-12-16 (see addendum); trial product (2-Step vs 1-Step/Instant) still unconfirmed.
+- ~~FTMO trial server/rules/product~~ resolved 2026-12-16 (see addendum): 2-Step confirmed by Omar.
 - The EA has no XAUUSD.sim exception (blocks on that chart); Python only.
 - `titan.detect` prints the full login and stores it in the local DB (local only, gitignored).
 - Server DST rule (GMT+2 +DST per FTMO US) not modelled: the confirmed offset must be updated at DST changes; a stale offset blocks (fails closed).
 - EA not yet attached to a chart; status file, file logs and on-chart health unverified.
 - Server UTC offset and gold symbol: set for the $10k trial (identity file + profile pin); the EA still takes server/login as inputs and has no XAUUSD.sim exception.
-- NasdaqDay trades the same trial account: its P/L counts toward the same FTMO daily and max loss TITAN guards (balance $9,578.04 on 2026-12-16 = $578 above FTMO's floor, $278 above TITAN's internal stop). Phase 2 must decide how TITAN treats equity it doesn't own.
+- NasdaqDay trades the same trial account: its P/L counts toward the same FTMO daily and max loss TITAN guards (balance $9,578.04 on 2026-12-16 = $578 above FTMO's floor, $278 above TITAN's internal stop). Proposed handling: `docs/SHARED_ACCOUNT_POLICY.md` (needs Omar's approval, implemented in Phase 2).
 - A Free Trial lasts 14 days and a new trial likely has a new login: health blocks until Omar re-confirms.
 
 ## Known limitations / defects

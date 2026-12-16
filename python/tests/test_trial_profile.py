@@ -69,9 +69,42 @@ def test_trial_profile_pins_the_real_xauusd_sim():
     assert inst["expected_spec"]["volume_max"] == terms["max_volume_per_trade_lots"]
 
 
-def test_trial_product_is_marked_unconfirmed():
-    assert RAW["product"]["assumed_challenge"] == "2-Step"
-    assert RAW["product"]["assumption_status"] == "UNCONFIRMED"
+def test_trial_product_confirmed_by_omar():
+    prod = RAW["product"]
+    assert prod["type"] == "FREE_TRIAL" and prod["challenge"] == "2-Step"
+    assert prod["challenge_status"] == "CONFIRMED" and prod["confirmed_by"] == "Omar"
+
+
+def test_trial_objectives_match_ftmo_us_2step_free_trial():
+    """ftmo.oanda.com, 2026-12-16: Challenge objectives with target 5% and 2 minimum days."""
+    f = RAW["ftmo"]
+    assert f["initial_capital"] == 10000.0 and f["currency"] == "USD"
+    assert f["profit_target_pct"]["free_trial"] == 5.0
+    assert f["max_daily_loss_pct_of_initial"] == 5.0
+    assert f["daily_reset_timezone"] == "Europe/Prague"
+    assert f["daily_reset_basis"] == "balance_at_midnight"
+    assert f["daily_loss_first_day_basis"] == "initial_capital"
+    assert f["max_loss_pct_of_initial"] == 10.0 and f["max_loss_type"] == "static"
+    assert set(f["equity_includes"]) == {"floating_pl", "swaps", "commissions"}
+    assert f["min_trading_days"] == 2
+    assert RAW["product"]["duration_days"] == 14
+
+
+def test_trial_and_100k_profiles_stay_separate():
+    big = json.loads(BIG.read_text(encoding="utf-8"))
+    assert big["profile"] == "FTMO_2STEP_SWING_100K" and big["ftmo"]["initial_capital"] == 100000.0
+    assert big["ftmo"]["profit_target_pct"] == {"challenge": 10.0, "verification": 5.0}
+    assert big["ftmo"]["min_trading_days"] == 4
+    assert RAW["profile"] != big["profile"]
+    assert default_account_file(TRIAL) != default_account_file(BIG)
+
+
+def test_shared_account_policy_is_recorded_and_not_yet_approved():
+    shared = RAW["shared_account"]
+    assert any("NasdaqDay" in e for e in shared["other_eas_on_account"])
+    assert shared["policy_status"] == "PROPOSED"
+    assert (CONFIG.parent / shared["policy"]).is_file()
+    assert RAW["live_trading_enabled"] is False
 
 
 # ---------- account identity file ----------
