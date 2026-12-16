@@ -29,7 +29,7 @@ import time
 from dataclasses import asdict
 from typing import Any
 
-from titan.common.models import AccountSnapshot, MarginMode, SymbolSpec, TickSnapshot
+from titan.common.models import _GOLD_NAME_RE, AccountSnapshot, MarginMode, SymbolSpec, TickSnapshot
 
 
 log = logging.getLogger("titan.data.mt5")
@@ -49,8 +49,9 @@ READ_ONLY_FUNCTIONS = frozenset({
     "symbols_get", "symbol_info", "symbol_select", "symbol_info_tick",
 })
 
-# Base name plus an optional broker suffix such as ".r", "m", "-ECN", "_i", "+", "#".
-_GOLD_NAME = re.compile(r"^XAUUSD(?:[._\-+#!]?[A-Z0-9]{0,8})?$", re.IGNORECASE)
+# Base name plus an optional broker suffix such as ".r", "m", "-ECN", "_i", "+", "#". One
+# definition (models.is_gold_name), mirrored by the EA's TitanIsGoldName (parity tests).
+_GOLD_NAME = _GOLD_NAME_RE
 _GOLD_ALIASES = re.compile(r"^GOLD(?:[._\-+#!]?[A-Z0-9]{0,8})?$", re.IGNORECASE)
 
 SECONDS_PER_OFFSET_STEP = 900          # real server offsets are whole quarter-hours

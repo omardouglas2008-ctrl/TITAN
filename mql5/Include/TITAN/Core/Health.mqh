@@ -44,7 +44,8 @@ void TitanAddReason(TitanHealth &h, const string r)
    h.reasons += r + ";";
   }
 
-void TitanEvaluateHealth(const TitanAccount &acc, const TitanSymbolSpec &spec,
+// `pin` = the compiled instrument pin (Generated/InstrumentPin.mqh TitanLoadPin).
+void TitanEvaluateHealth(const TitanAccount &acc, const TitanSymbolSpec &spec, const TitanPin &pin,
                          const string expected_server, const long expected_login,
                          const bool logger_ok, TitanHealth &h)
   {
@@ -78,7 +79,11 @@ void TitanEvaluateHealth(const TitanAccount &acc, const TitanSymbolSpec &spec,
                            " but expected " + expected_server + "/" + IntegerToString(expected_login));
      }
 
-   string sp = TitanSpecProblems(spec, acc.currency);
+   // Python health.py: symbol_configured, then symbol_spec (same codes, see SymbolSpec.mqh).
+   if(StringLen(pin.name) > 0 && spec.name != pin.name)
+      TitanAddReason(h, "symbol " + spec.name + " differs from configured " + pin.name +
+                     " (profile " + pin.profile + ")");
+   string sp = TitanSpecProblems(spec, acc.currency, pin);
    if(StringLen(sp) > 0)
       TitanAddReason(h, "symbol spec invalid: " + sp);
 

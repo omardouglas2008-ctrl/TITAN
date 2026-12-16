@@ -2,7 +2,9 @@
 //|                                              TITAN_UnitTests.mq5 |
 //| Run as a script on any chart. Prints PASS/FAIL per case and a    |
 //| summary in the Experts tab. Test vectors mirror the Python tests |
-//| (python/tests/test_ftmo_time.py).                                |
+//| (python/tests/test_ftmo_time.py); the symbol-spec and gold-name  |
+//| cases are generated from python/tests/fixtures/                  |
+//| spec_parity_cases.json, the same file the Python tests use.      |
 //+------------------------------------------------------------------+
 #property script_show_inputs
 #property version "0.100"
@@ -12,6 +14,8 @@
 #include <TITAN/Core/AccountDetect.mqh>
 #include <TITAN/Core/SymbolSpec.mqh>
 #include <TITAN/Bridge/StatusWriter.mqh>
+#include <TITAN/Generated/InstrumentPin.mqh>
+#include <TITAN/Generated/SpecParityCases.mqh>
 
 int g_pass = 0, g_fail = 0;
 
@@ -73,7 +77,7 @@ void OnStart(void)
    Check("disabled symbol is rejected", StringFind(TitanSpecProblems(s), "trading_disabled") >= 0);
    s.trade_mode = SYMBOL_TRADE_MODE_FULL; s.currency_base = "USD";
    Check("USD-base gold (XAUUSD.sim) is rejected by the EA",
-         StringFind(TitanSpecProblems(s), "base_currency_not_XAU") >= 0);
+         StringFind(TitanSpecProblems(s), "base_currency_not_xau") >= 0);
    s.currency_base = "XAU"; s.calc_mode = SYMBOL_CALC_MODE_FUTURES;
    Check("futures calc mode is rejected", StringFind(TitanSpecProblems(s), "calc_mode_unsupported") >= 0);
    s.calc_mode = SYMBOL_CALC_MODE_CFD; s.currency_margin = "EUR";
@@ -88,6 +92,61 @@ void OnStart(void)
          StringFind(TitanSpecProblems(s), "volume_min_not_step_multiple") >= 0);
    s.volume_min = 0.01;
    Check("restored spec is valid again", TitanSpecProblems(s, "USD") == "");
+
+   // --- Python/MQL5 parity: same cases, same codes, same order ---
+   int parity_fail = 0;
+   for(int i = 0; i < TitanParityCaseCount(); i++)
+     {
+      string label, acct, expect;
+      TitanSymbolSpec ps;
+      TitanPin pp;
+      if(!TitanParityCase(i, label, ps, pp, acct, expect))
+        {
+         parity_fail++;
+         PrintFormat("   parity case %d missing", i);
+         continue;
+        }
+      string got = TitanSpecProblems(ps, acct, pp);
+      if(got != expect)
+        {
+         parity_fail++;
+         PrintFormat("   parity %d '%s': got '%s' want '%s'", i, label, got, expect);
+        }
+     }
+   Check(StringFormat("spec parity: %d shared cases match Python", TitanParityCaseCount()),
+         TitanParityCaseCount() > 0 && parity_fail == 0);
+   int name_fail = 0;
+   for(int i = 0; i < TitanGoldNameCaseCount(); i++)
+     {
+      string nm;
+      bool want;
+      if(!TitanGoldNameCase(i, nm, want) || TitanIsGoldName(nm) != want)
+        {
+         name_fail++;
+         PrintFormat("   gold name %d '%s': want %s", i, nm, want ? "true" : "false");
+        }
+     }
+   Check(StringFormat("gold names: %d shared cases match Python", TitanGoldNameCaseCount()),
+         TitanGoldNameCaseCount() > 0 && name_fail == 0);
+   TitanPin pin;
+   TitanLoadPin(pin);
+   Check("compiled pin is enabled and complete", pin.enabled && pin.name == "XAUUSD.sim" &&
+         pin.allow_usd_base && pin.sha256 == TITAN_PIN_SHA256 && StringLen(pin.sha256) == 64);
+   TitanSymbolSpec sim;
+   ZeroMemory(sim);
+   sim.name = pin.name; sim.description = pin.description; sim.path = pin.path;
+   sim.currency_base = pin.currency_base; sim.currency_profit = pin.currency_profit;
+   sim.currency_margin = pin.currency_margin; sim.calc_mode = pin.calc_mode;
+   sim.contract_size = pin.contract_size; sim.digits = pin.digits; sim.point = pin.point;
+   sim.tick_size = pin.tick_size; sim.volume_min = pin.volume_min; sim.volume_step = pin.volume_step;
+   sim.volume_max = pin.volume_max; sim.tick_value = sim.contract_size * sim.tick_size;
+   sim.tick_value_loss = sim.tick_value; sim.trade_mode = SYMBOL_TRADE_MODE_FULL;
+   Check("XAUUSD.sim matching the compiled pin is accepted", TitanSpecProblems(sim, "USD", pin) == "");
+   Check("XAUUSD.sim without the pin is rejected",
+         TitanSpecProblems(sim, "USD") == "base_currency_not_xau;");
+   sim.volume_max = 20.0;
+   Check("XAUUSD.sim differing from the pin is rejected",
+         TitanSpecProblems(sim, "USD", pin) == "pin_mismatch_volume_max;");
 
    // --- magic range / JSON ---
    Check("own magic", TitanIsOwnMagic(7700003));

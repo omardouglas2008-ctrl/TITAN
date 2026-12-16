@@ -54,6 +54,14 @@ class RiskConfig:
     instrument_symbol: str | None = None
     instrument_allow_usd_base: bool = False
     instrument_expected_spec: dict | None = None
+    profile: str = ""
+
+    @property
+    def instrument_pin_sha256(self) -> str:
+        """Same value the EA logs as its compiled pin (see python -m titan.codegen)."""
+        from titan.common.models import instrument_pin_sha256  # models has no config deps
+        return instrument_pin_sha256(self.profile, self.instrument_symbol,
+                                     self.instrument_allow_usd_base, self.instrument_expected_spec)
 
     @property
     def account_confirmed(self) -> bool:
@@ -126,6 +134,7 @@ def parse_risk_config(raw: dict) -> RiskConfig:
             instrument_symbol=raw["instrument"]["symbol"],
             instrument_allow_usd_base=raw["instrument"]["allow_usd_base_currency"],
             instrument_expected_spec=raw["instrument"]["expected_spec"],
+            profile=str(raw.get("profile", "")),
         )
     except (KeyError, TypeError) as exc:
         raise ConfigError(f"missing or malformed field: {exc}") from exc

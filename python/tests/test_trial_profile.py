@@ -218,6 +218,8 @@ def test_detect_uses_local_account_file(monkeypatch, tmp_path, capsys):
     out = capsys.readouterr().out
     assert f"Account identity file: {acc}" in out
     assert "matches the account confirmed by Omar" in out and "Symbol verdict: ACCEPTED" in out
+    from titan import codegen        # same fingerprint the EA compiles in (Package 1)
+    assert f"Instrument pin: XAUUSD.sim sha256 {codegen.pin_sha256(codegen.profile_pin())}" in out
     assert fake.trading_calls == []
 
 

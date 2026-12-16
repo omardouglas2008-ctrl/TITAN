@@ -135,6 +135,8 @@ def main(argv: list[str] | None = None) -> int:
     print("=== TITAN account detection (read-only) ===")
     print(f"Profile: {Path(args.config).name}")
     print(f"Account identity file: {account_file or 'none (identity unverified)'}")
+    print(f"Instrument pin: {cfg.instrument_symbol or 'none'} sha256 {cfg.instrument_pin_sha256} "
+          "(the EA logs the same value at start if it was built from this profile)")
     for e in errors:
         print(f"ERROR: {e}")
     if account is not None:
