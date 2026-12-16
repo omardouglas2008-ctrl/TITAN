@@ -139,19 +139,60 @@ Omar** to (a) review PR 5, including the XAUUSD.sim pin and the shared-account p
 (b) approve Phase 1. Before any trading is enabled he also chooses how TITAN and NasdaqDay share
 (or don't share) the trial (policy §10).
 
+## Addendum 2026-12-16 (b) — Real FTMO Evaluation Mode, Packages 1-3 (approved by Omar)
+Omar approved Packages 1, 2 and 3 of the plan and two new entry rules; Packages 4-5 stay
+unapproved. Decisions: `docs/DECISIONS.md`; how to run: `docs/REAL_EVALUATION_MODE.md`.
+
+| # | Change | Why |
+|---|---|---|
+| D27 | `python -m titan.codegen` compiles the profile's 14-field XAUUSD.sim pin (+ SHA-256) into `Generated/InstrumentPin.mqh`; EA `TitanSpecProblems(spec, acct, pin)` returns Python's codes in Python's order; 46 shared spec cases + 23 name cases | Omar: "The MQL5 validation must use the same verified specification and reject any mismatch" |
+| D28 | EA health blocks a chart symbol other than the configured one and logs profile, pin hash and ACCEPTED/REJECTED with reasons; `titan.detect` prints the same hash | Prove both sides check the same pin |
+| D29 | Connector may read positions, pending orders and deal history (allow-list, still no trading call); strict UTC records with the confirmed offset; ownership = magic AND journal | Exclusivity audit and reports need them |
+| D30 | `python -m titan.audit` + `TITAN_AccountAudit.mq5`: EXCLUSIVE only when nothing foreign is open, nothing foreign traded since the removal time and no other EA is on a chart; else NOT_EXCLUSIVE/UNVERIFIED; stored in the DB | "Do not claim the account is exclusive until verified" |
+| D31 | `evaluation` block (ACTUAL_FREE_TRIAL, FULL_CHALLENGE_SHADOW), `influences_trading: false` enforced; values pinned to the verified FTMO numbers | 10% can't land on the trial, nor 5% on the shadow |
+| D32 | `python -m titan.evaluate`: two separate daily reports (.md/.json), DB migration v5 | Omar: separate reports for actual and shadow |
+| D33 | Entry rules (loss streak, no adding to a loser) as fixed functions in Python and MQL5 with 27 shared cases; not wired to orders | Omar's two new rules; wiring is Package 4 |
+
+Results (Claude's container): **482 Python tests pass** on 3.11 and 3.13. GitHub Actions green on
+95c4333, 836840c and 0a0db36 (Ubuntu + Windows × 3.11 + 3.13).
+
+Results on Omar's PC (0a0db36, 2026-12-16 ~09:20 UTC, nothing traded, no terminal setting,
+chart, EA or position touched, NasdaqDay untouched):
+- MQL5, generic MT5 (MetaEditor64 CLI): TITAN.mq5, TITAN_UnitTests.mq5 and TITAN_AccountAudit.mq5
+  each **0 errors, 1 warning** (the known cosmetic warning 68, version format).
+- MQL5 unit tests (script via a temporary startup .ini, terminal closed itself):
+  **"TITAN unit tests: 43 passed, 0 failed"**. Includes: 46 spec-parity cases and 23 gold-name
+  cases match Python; compiled pin enabled and complete; XAUUSD.sim matching the pin accepted,
+  without or differing from the pin rejected; 16 loss-streak and 11 add-to-loser cases match Python.
+- Python, plain copy: **475 passed, 1 failed, 6 skipped**; `titan.codegen --check` exit 0. The
+  failure (`test_shared_account_policy_is_recorded_and_not_yet_approved`) was a copy gap:
+  `docs/SHARED_ACCOUNT_POLICY.md` hadn't been copied to the PC. The docs folder was synced
+  afterwards; the same test passes in CI on Windows. The 6 skips are the git-only hygiene tests.
+- Read-only dry run on the OANDA (FTMO US trial) terminal:
+  - `titan.detect`: exit 0, Health OK; pin XAUUSD.sim sha256 `fc47a318…428105` (same hash the EA
+    compiles in), symbol ACCEPTED under the pinned exception, offset +2 h MATCH, HEDGING.
+  - `titan.audit` (no `--since`, no chart report yet): exit 5, **UNVERIFIED** as designed
+    (removal_time_missing, chart_report_missing); 0 open positions, 0 pending orders.
+  - `titan.evaluate`: exit 0. ACTUAL_FREE_TRIAL and FULL_CHALLENGE_SHADOW both IN_PROGRESS;
+    balance = equity $9,578.04, all -$421.96 from 3 NasdaqDay trades (last 2026-12-14 18:00 UTC);
+    $500.00 to FTMO's daily floor, $578.04 to the max-loss floor, $78.04 above TITAN's total
+    restrict level. Trial start (first deposit) 2026-12-03 05:18 UTC → about 0.8 of 14 days left.
+    Exclusivity NOT_EXCLUSIVE because no verified audit exists yet.
+  - Reports stay on the PC under `reports/` (git-ignored; they hold the unmasked login).
+
 ## Not tested / unresolved
 - **No FTMO MetaTrader 5 is installed on Omar's PC** (found: generic MetaQuotes, OANDA, STARTRADER). Compile and unit tests ran in the generic terminal on a MetaQuotes demo; FTMO server/login/spec detection hasn't happened.
 - Python connector verified only against a MetaQuotes demo; FTMO server/login, FTMO's XAUUSD spec and FTMO's server UTC offset (and its DST rule) still need `titan.detect` on the FTMO terminal.
 - GitHub Actions: all 4 jobs (Ubuntu/Windows × Python 3.11/3.13) passed on the corrective PR.
 - `titan.detect` doesn't wait for the first quote after adding a symbol to Market Watch (fails closed; re-run works).
 - ~~FTMO trial server/rules/product~~ resolved 2026-12-16 (see addendum): 2-Step confirmed by Omar.
-- The EA has no XAUUSD.sim exception (blocks on that chart); Python only.
+- ~~The EA has no XAUUSD.sim exception~~ resolved 2026-12-16 (D27): same pinned check as Python.
 - `titan.detect` prints the full login and stores it in the local DB (local only, gitignored).
 - Server DST rule (GMT+2 +DST per FTMO US) not modelled: the confirmed offset must be updated at DST changes; a stale offset blocks (fails closed).
 - EA not yet attached to a chart; status file, file logs and on-chart health unverified.
-- Server UTC offset and gold symbol: set for the $10k trial (identity file + profile pin); the EA still takes server/login as inputs and has no XAUUSD.sim exception.
+- Server UTC offset and gold symbol: set for the $10k trial (identity file + profile pin); the EA still takes server/login as inputs.
 - NasdaqDay trades the same trial account: its P/L counts toward the same FTMO daily and max loss TITAN guards (balance $9,578.04 on 2026-12-16 = $578 above FTMO's floor, $278 above TITAN's internal stop). Proposed handling: `docs/SHARED_ACCOUNT_POLICY.md` (needs Omar's approval, implemented in Phase 2).
-- A Free Trial lasts 14 days and a new trial likely has a new login: health blocks until Omar re-confirms.
+- A Free Trial lasts 14 days and a new trial likely has a new login: health blocks until Omar re-confirms. By its first deposit (2026-12-03 05:18 UTC) the current trial ends about 2026-12-17 05:18 UTC.
 
 ## Known limitations / defects
 - In the Strategy Tester, `TimeGMT()` follows simulated server time, so the server→UTC offset must be set via `InpTesterServerUtcOffsetMin`. FTMO server time zone (and whether it follows US or EU DST) is unknown until observed. This must be solved before Phase 2's daily-loss logic is backtested.

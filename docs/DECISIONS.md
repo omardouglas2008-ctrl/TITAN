@@ -170,3 +170,66 @@ NasdaqDay's exposure and losses before any trading is enabled.
   worst case enters the headroom test; attribution kept separate. The trial profile records
   `shared_account.policy_status = PROPOSED`. Decision for Omar before trading: share the account,
   give TITAN the trial alone (recommended), or trade TITAN on a separate demo.
+
+## 2026-12-16 — Exclusive trial and Real FTMO Evaluation Mode (Omar)
+
+Omar's directive "EXCLUSIVE FTMO TRIAL & REAL EVALUATION DIRECTIVE" decided the open
+shared-account question: **TITAN gets exclusive use of the $10k Free Trial.** Omar removes
+NasdaqDay himself; TITAN must *verify* (never assume) that no NasdaqDay or other positions,
+pending orders or EAs remain before any trading is enabled. NasdaqDay's code and settings are
+never touched. `docs/SHARED_ACCOUNT_POLICY.md` stays as the safety net: anything foreign still
+blocks entries.
+
+Real Evaluation Mode: the trial is treated exactly like a paid Challenge. Every loss counts as
+real; NO TRADE is always acceptable; no extra aggression, no chasing the target, no revenge or
+forced trades, no trading to fill minimum days; risk limits unchanged (0.10-0.25% per trade,
+0.50% validated ceiling, 0.50% combined open risk, no martingale/grid/averaging, SL required,
+no AI override of the MQL5 Risk Guardian).
+
+Two separate objective sets, measured and reported only (`evaluation.influences_trading: false`,
+enforced by the loaders and by a static import test):
+- ACTUAL_FREE_TRIAL: 5% target, 5% daily (from the 00:00 Prague balance; initial capital on day
+  1), 10% static max loss, 2 trading days, 14 days, ends after 7 days without a trade.
+- FULL_CHALLENGE_SHADOW: 10% target, same loss limits, 4 trading days, no time limit. Limitation
+  stated in every shadow report: FTMO ends the trial at 5% and 2 days, so on a passed trial the
+  shadow usually ends INCOMPLETE.
+
+### Plan approval (Omar, 2026-12-16 08:50 UTC)
+
+"I approve Packages 1, 2 and 3 of the Real FTMO Evaluation Mode implementation plan." Conditions:
+the same 14-field pin in Python and MQL5; a read-only exclusivity audit that never closes,
+modifies or interferes with foreign positions; ACTUAL_FREE_TRIAL and FULL_CHALLENGE_SHADOW with
+separate reports; the shadow never influences execution, risk, strategy selection or sizing;
+tests for every package with green CI and successful MQL5 testing on his PC; live trading off;
+limits preserved; PR 5 not merged automatically; no Phase 2, no trades. **Packages 4 and 5 stay
+unapproved** until Omar reviews this work.
+
+Implemented in PR 5 (commits 95c4333, 836840c, 0a0db36):
+1. Parity: `python -m titan.codegen` compiles the profile's pin (with a SHA-256 fingerprint that
+   `titan.detect` also prints) into `mql5/Include/TITAN/Generated/InstrumentPin.mqh`; the EA's
+   `TitanSpecProblems` returns the same codes in the same order as Python for 46 shared cases
+   (`python/tests/fixtures/spec_parity_cases.json`). CI fails on a stale generated file.
+2. Exclusivity: `python -m titan.audit` + `TITAN_AccountAudit.mq5` (charts and their EAs). Verdict
+   EXCLUSIVE only if there are no foreign or unverified positions, orders, deals since the
+   removal time, and no other EA on a chart; anything unchecked = UNVERIFIED. Stored in the DB;
+   any later foreign activity reverts it in the daily reports.
+3. Evaluation: `python -m titan.evaluate` writes `reports/actual-<date>` and
+   `reports/shadow-<date>` (.md/.json, git-ignored) and stores both (DB migration v5).
+
+### Two new entry rules (Omar, 2026-12-16) — enforced deterministically
+
+Omar approved, as stricter rules that loosen nothing:
+- **Loss streak:** after two consecutive losing TITAN trades, no new entries until the next FTMO
+  trading day (00:00 Prague).
+- **No adding to a losing position.**
+
+Implemented as fixed constants and pure functions in Python (`titan/common/entry_rules.py`) and
+MQL5 (`Risk/EntryRules.mqh`), checked against 27 shared cases. No input, config value or AI can
+switch them off. They are **not wired to any order path yet**: that is Package 4 (Risk
+Guardian), which is not approved. Readings chosen, for Omar to confirm:
+- a trade is losing when its net result (profit + commission + swap + fee) is at least one cent
+  below zero; break-even ends a streak;
+- only TITAN's own trades count;
+- the streak does not reset at the day change: a third loss in a row blocks the rest of that day;
+- a position is losing when price moved against it or its floating P/L (profit + swap) is below
+  zero; missing prices count as losing.
