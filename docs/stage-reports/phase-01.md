@@ -109,17 +109,44 @@ profile is the $100k 2-Step; the trial is $10k), (3) re-verifies the rules for t
 that sold the account (FTMO US via OANDA vs ftmo.com), and (4) verifies and pins XAUUSD.sim if
 that account uses it.
 
+## Addendum 2026-12-16 — $10k FTMO US Free Trial (Omar's answers of 2026-12-15)
+Omar confirmed: `OANDA-Demo-1` (login ending 056) is his FTMO trial; target profile $10k
+("the 100k is passed"); sold by FTMO US (ftmo.oanda.com).
+
+| # | Change | Why |
+|---|---|---|
+| D22 | New profile `config/ftmo_us_free_trial_2step_swing_10k.json` ($10k; FTMO 5%/10% static; internal limits identical to the approved ones) | The $100k profile blocks a $10k balance by design |
+| D23 | Rules re-verified on ftmo.oanda.com: Free Trial page, Trading Objectives, XAUUSD.sim card | FTMO US could differ from ftmo.com; it doesn't for 2-Step limits, but the trial halves the target (5%), needs 2 min days, lasts 14 days |
+| D24 | Account identity file `config/local/<profile>.account.json`, git-ignored; may hold only identity fields; refused if it names another profile or duplicates identity | Confirm the account without committing the login |
+| D25 | XAUUSD.sim pinned in the trial profile (all 14 fields) | Option A's explicit configuration; values from the terminal, contract 100 and 10-lot max cross-checked with FTMO's card |
+| D26 | `titan.detect` defaults to the trial profile, auto-loads the identity file, prints which file it used | Omar's target profile |
+
+Results:
+- Python, Claude's container: **276 passed**. GitHub Actions on 77bfd03: green (push + pull_request).
+- Python, Omar's PC (plain copy): **270 passed, 6 skipped** (the 6 repo-hygiene tests need git; they run in CI).
+- `titan.detect` on the OANDA terminal, read-only, 2026-12-16 00:38 UTC (02:38 server):
+  - without the identity file: **exit 1, BLOCKED** (identity unconfirmed, offset unconfirmed → tick freshness unverifiable);
+  - with the identity file: **exit 0, Health OK** — server/login match, XAUUSD.sim ACCEPTED under the pinned exception, offset +2 h confirmed = estimate (MATCH), balance $9,578.04 inside $9,000–$15,000, live trading false.
+  - The identity file was written by a script that first checked the terminal showed `OANDA-Demo-1` and a login ending 056. NasdaqDay and the terminal untouched.
+
+Phase 1 verdict update: items (1)–(4) of the readiness list are done (product type still to
+confirm). **Phase 2 still waits for Omar** to (a) confirm the trial is 2-Step (1-Step/Instant
+have a 3% daily limit and trailing Max Loss, which this profile doesn't model), (b) review PR 5
+including the XAUUSD.sim pin, and (c) approve Phase 1.
+
 ## Not tested / unresolved
 - **No FTMO MetaTrader 5 is installed on Omar's PC** (found: generic MetaQuotes, OANDA, STARTRADER). Compile and unit tests ran in the generic terminal on a MetaQuotes demo; FTMO server/login/spec detection hasn't happened.
 - Python connector verified only against a MetaQuotes demo; FTMO server/login, FTMO's XAUUSD spec and FTMO's server UTC offset (and its DST rule) still need `titan.detect` on the FTMO terminal.
 - GitHub Actions: all 4 jobs (Ubuntu/Windows × Python 3.11/3.13) passed on the corrective PR.
 - `titan.detect` doesn't wait for the first quote after adding a symbol to Market Watch (fails closed; re-run works).
-- FTMO trial server name to be confirmed by Omar (terminal shows OANDA-Demo-1); FTMO US rules not yet verified.
+- ~~FTMO trial server/rules~~ resolved 2026-12-16 (see addendum); trial product (2-Step vs 1-Step/Instant) still unconfirmed.
 - The EA has no XAUUSD.sim exception (blocks on that chart); Python only.
 - `titan.detect` prints the full login and stores it in the local DB (local only, gitignored).
 - Server DST rule (GMT+2 +DST per FTMO US) not modelled: the confirmed offset must be updated at DST changes; a stale offset blocks (fails closed).
 - EA not yet attached to a chart; status file, file logs and on-chart health unverified.
-- Server UTC offset and the exact gold symbol name are not in config yet (Phase 2 loads confirmed values).
+- Server UTC offset and gold symbol: set for the $10k trial (identity file + profile pin); the EA still takes server/login as inputs and has no XAUUSD.sim exception.
+- NasdaqDay trades the same trial account: its P/L counts toward the same FTMO daily and max loss TITAN guards (balance $9,578.04 on 2026-12-16 = $578 above FTMO's floor, $278 above TITAN's internal stop). Phase 2 must decide how TITAN treats equity it doesn't own.
+- A Free Trial lasts 14 days and a new trial likely has a new login: health blocks until Omar re-confirms.
 
 ## Known limitations / defects
 - In the Strategy Tester, `TimeGMT()` follows simulated server time, so the server→UTC offset must be set via `InpTesterServerUtcOffsetMin`. FTMO server time zone (and whether it follows US or EU DST) is unknown until observed. This must be solved before Phase 2's daily-loss logic is backtested.
