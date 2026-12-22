@@ -275,3 +275,35 @@ trading stays disabled; the NasdaqDay project and its files stay untouched.
 - Not done yet: the daily evaluation reports (Package 3) run on profiles with an `evaluation`
   block; the $100k profile has none. Its objective would be the Challenge itself (10%, 4 days, no
   time limit, no shadow). Added when Omar wants reports for that account.
+
+## 2026-12-22 — Safety-control fixes (proposal branch, not merged)
+
+Omar asked for help improving TITAN. This branch fixes two findings from the Stage 1 review.
+Nothing is wired to an order path, live trading stays disabled, and no other limit changes.
+
+### Two-loss block: a win no longer lifts it (rule decided by Omar 2026-12-17)
+Omar chose the stricter persistent daily latch on 2026-12-17. The research guardian already
+follows it; `entry_rules.py` and `Risk/EntryRules.mqh` did not: a win or break-even closing after
+the second loss removed the block the same day. Now, once two losses in a row close within an FTMO
+day, entries stay blocked until the next FTMO day. The win still restarts the count.
+
+### Spread and slippage limits in dollars per ounce (values PROPOSED, Omar to confirm)
+The guardian counted these limits in broker points: 50 and 30. A point is $0.01 on 2-digit gold but
+$0.001 on 3-digit gold such as XAUUSD.sim, so the same setting meant ten times less there:
+
+| Limit | 2-digit, before | 3-digit, before | Both, now |
+|---|---|---|---|
+| Maximum spread | $0.50 | $0.05 | $0.50 |
+| Slippage allowance in the worst-case loss | $0.30 | $0.03 | $0.30 |
+
+- 2-digit behaviour is unchanged.
+- On 3-digit gold the slippage allowance gets stricter. Before, a $0.30 slip on a trade planned to
+  risk $100 could lose about $121 with a $1 stop; now it stays within $100.
+- On 3-digit gold the spread cap gets **looser in effect** ($0.05 to $0.50). That is the
+  value the limit had on the symbol it was tested on, but it must be checked against spreads
+  measured on the $100k account.
+- The profile keys are now `max_spread_usd_per_oz` and `worst_case_slippage_usd_per_oz`. No code
+  reads them yet; a test keeps them equal to the Python and MQL5 constants.
+- `weekend_gap_allowance_points` is still in points. It is null, so weekend holds stay refused; it
+  needs the same change before a value is ever set.
+- `Guardian.mqh` and `EntryRules.mqh` have not been compiled in MetaEditor since this change.

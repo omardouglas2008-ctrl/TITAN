@@ -18,8 +18,10 @@
 #define G_RISK_MAX_INIT_PCT  0.25
 #define G_RISK_VALIDATED_PCT 0.50
 #define G_MAX_OPEN_RISK_PCT  0.50
-#define G_MAX_SPREAD_POINTS  50
-#define G_SLIPPAGE_POINTS    30
+// US dollars per ounce (the unit XAUUSD is quoted in), never broker points: a point is 0.01 on
+// 2-digit gold and 0.001 on 3-digit gold
+#define G_MAX_SPREAD_USD     0.50
+#define G_SLIPPAGE_USD       0.30
 #define G_MAX_ENTRIES_DAY    3
 #define G_MIN_MINUTES_BETWEEN 30
 #define G_MAX_POSITIONS      1        // approved maximum is 2; this build starts with one
@@ -44,6 +46,12 @@ void GFloors(const double initial, const double day_start_bal, Floors &f)
   }
 double GInternalStop(const Floors &f) { return MathMax(f.daily_stop, f.total_stop); }
 double GInternalRestrict(const Floors &f) { return MathMax(f.daily_restrict, f.total_restrict); }
+
+// a price distance as whole broker points, for the MT5 fields that only take points
+int GPriceToPoints(const double price, const double point)
+  {
+   return point > 0 ? (int)MathRound(price / point) : 0;
+  }
 
 bool GIsLoss(const double net) { return net < -G_HALF_CENT; }
 
@@ -70,7 +78,7 @@ double GWorstCase(const double volume, const double entry, const double stop, co
                   const double gap_points, const int nights)
   {
    double gap = (nights > 0 && gap_points > 0) ? gap_points * s.point : 0.0;
-   double dist = MathAbs(entry - stop) + spread + G_SLIPPAGE_POINTS * s.point + gap;
+   double dist = MathAbs(entry - stop) + spread + G_SLIPPAGE_USD + gap;
    double ticks = dist / s.tick_size;
    return volume * (ticks * s.tick_value_loss + 2 * s.commission_per_lot_side + nights * s.swap_per_lot_night_worst);
   }
@@ -269,8 +277,7 @@ string GPreTrade(const GState &s, const GProposal &p, const GMarket &m, const Sy
    if(p.hash != 0 && p.hash == s.last_proposal_hash) GAdd(r, "DUPLICATE_PROPOSAL");
    if(now - m.quote_time > G_MAX_QUOTE_AGE_S || m.quote_time > now) GAdd(r, "STALE_QUOTE");
    if(m.ask < m.bid || m.bid <= 0) GAdd(r, "STALE_QUOTE");
-   double spread_pts = sf.point > 0 ? (m.ask - m.bid) / sf.point : DBL_MAX;
-   if(spread_pts > G_MAX_SPREAD_POINTS + 1e-9) GAdd(r, "SPREAD_TOO_WIDE");
+   if(!(sf.point > 0) || m.ask - m.bid > G_MAX_SPREAD_USD + 1e-9) GAdd(r, "SPREAD_TOO_WIDE");
    if(m.calendar_status != "OK") GAdd(r, "CALENDAR_UNAVAILABLE");
    else if(m.calendar_block != "") GAdd(r, "CALENDAR_BLOCK");
    string wk = TrWeekendBlock(now, G_WEEKEND_BEFORE_MIN, G_WEEKEND_AFTER_MIN);

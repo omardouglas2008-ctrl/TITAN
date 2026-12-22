@@ -1,6 +1,8 @@
 """Known-answer, boundary and restart tests for the research Risk Guardian reference model."""
 import json
 import math
+import re
+from pathlib import Path
 
 import pytest
 
@@ -36,7 +38,8 @@ def prop(**kw):
 # ---- limits cannot be loosened ----------------------------------------------------------
 @pytest.mark.parametrize("kw", [dict(daily_stop_pct=3.5), dict(total_stop_pct=8), dict(risk_max_initial_pct=0.3),
                                 dict(risk_validated_max_pct=0.6), dict(max_open_risk_pct=0.6),
-                                dict(max_spread_points=60), dict(slippage_allowance_points=20),
+                                dict(max_spread_usd=0.51), dict(slippage_allowance_usd=0.29),
+                                dict(max_spread_usd=float("nan")), dict(slippage_allowance_usd=float("nan")),
                                 dict(max_entries_per_day=4), dict(min_minutes_between_entries=20),
                                 dict(max_positions=3), dict(loss_streak_limit=3), dict(firm_daily_pct=6),
                                 dict(weekend_before_close_min=60)])
@@ -46,7 +49,23 @@ def test_looser_limits_refused(kw):
 
 
 def test_stricter_limits_accepted():
-    G.Limits(initial_capital=INIT, daily_stop_pct=2.5, max_spread_points=40, max_positions=1)
+    G.Limits(initial_capital=INIT, daily_stop_pct=2.5, max_spread_usd=0.40, max_positions=1)
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_spread_and_slippage_limits_agree_everywhere():
+    """Python, MQL5 and both profiles hold the same dollar limits, and no point-based copy is left."""
+    lim = G.Limits(initial_capital=INIT)
+    mqh = (ROOT / "mql5" / "Include" / "TITAN_Research" / "Guardian.mqh").read_text(encoding="utf-8")
+    assert float(re.search(r"#define G_MAX_SPREAD_USD\s+([\d.]+)", mqh).group(1)) == lim.max_spread_usd == 0.50
+    assert float(re.search(r"#define G_SLIPPAGE_USD\s+([\d.]+)", mqh).group(1)) == lim.slippage_allowance_usd == 0.30
+    for name in ("ftmo_2step_swing_100k.json", "ftmo_us_free_trial_2step_swing_10k.json"):
+        internal = json.loads((ROOT / "config" / name).read_text(encoding="utf-8"))["internal"]
+        assert internal["max_spread_usd_per_oz"] == lim.max_spread_usd
+        assert internal["worst_case_slippage_usd_per_oz"] == lim.slippage_allowance_usd
+        assert not {"max_spread_points", "worst_case_slippage_points"} & set(internal)
 
 
 # ---- floors (known answers) --------------------------------------------------------------
@@ -65,7 +84,7 @@ def test_floors_static_total_low_balance():
 # ---- sizing: known answer, round down, monotonic --------------------------------------------
 def test_size_known_answer():
     lim = G.Limits(initial_capital=INIT)
-    # stop 5.00 away, spread 0.20, slippage 30 pts = 0.30 -> 5.50 = 550 ticks * $1 = $550 + $5 commission per lot
+    # stop 5.00 away, spread 0.20, slippage allowance 0.30 -> 5.50 = 550 ticks * $1 = $550 + $5 commission per lot
     r = G.size(INIT, 0.10, 2000.20, 1995.20, 0.20, XAU, lim)
     assert r.ok and r.risk_money == 100.0
     assert r.volume == 0.18                   # 100 / 555 = 0.1801 -> 0.18
@@ -136,20 +155,37 @@ def test_not_tester_refused():
     assert not v.allowed and "CONTEXT_NOT_TESTER" in v.reasons
 
 
-@pytest.mark.parametrize("spread_pts,ok", [(50, True), (51, False)])
-def test_spread_cap_in_points(spread_pts, ok):
-    m = mkt(ask=2000.00 + spread_pts * 0.01)
-    p = prop(entry=m.ask)
-    v = G.pre_trade(guard(), p, m, XAU, [], INIT)
+XAU3 = G.SymbolFacts(**{**XAU.__dict__, "point": 0.001, "tick_size": 0.001, "tick_value_loss": 0.1})
+BOTH_DIGITS = pytest.mark.parametrize("sym", [XAU, XAU3], ids=["2-digit", "3-digit"])
+
+
+@BOTH_DIGITS
+@pytest.mark.parametrize("spread,ok", [(0.05, True), (0.06, True), (0.50, True), (0.51, False)])
+def test_spread_cap_is_50_cents_per_ounce(sym, spread, ok):
+    m = mkt(ask=2000.00 + spread)
+    v = G.pre_trade(guard(), prop(entry=m.ask), m, sym, [], INIT)
     assert ("SPREAD_TOO_WIDE" not in v.reasons) == ok
 
 
-def test_spread_units_depend_on_point():
-    # same price spread of 0.50 is 50 points at point 0.01 but 500 points at point 0.001
-    s3 = G.SymbolFacts(**{**XAU.__dict__, "point": 0.001, "tick_size": 0.001, "tick_value_loss": 0.1})
-    m = mkt(ask=2000.50)
-    assert "SPREAD_TOO_WIDE" not in G.pre_trade(guard(), prop(entry=2000.5), m, XAU, [], INIT).reasons
-    assert "SPREAD_TOO_WIDE" in G.pre_trade(guard(), prop(entry=2000.5), m, s3, [], INIT).reasons
+def test_spread_cap_edge_on_three_digits():
+    m = mkt(ask=2000.501)
+    assert "SPREAD_TOO_WIDE" in G.pre_trade(guard(), prop(entry=m.ask), m, XAU3, [], INIT).reasons
+
+
+@BOTH_DIGITS
+def test_size_and_worst_case_same_on_both_digits(sym):
+    r = G.size(INIT, 0.10, 2000.20, 1995.20, 0.20, sym, G.Limits(initial_capital=INIT))
+    assert r.volume == 0.18 and r.worst_case_loss == pytest.approx(0.18 * 555)
+
+
+@BOTH_DIGITS
+def test_a_30_cent_slip_stays_inside_the_planned_risk(sym):
+    lim = G.Limits(initial_capital=INIT)
+    for stop_dist in (0.5, 1.0, 5.0, 20.0):
+        r = G.size(INIT, 0.10, 2000.20, 2000.20 - stop_dist, 0.20, sym, lim)
+        value_per_dollar = sym.tick_value_loss / sym.tick_size
+        actual = r.volume * ((stop_dist + 0.20 + 0.30) * value_per_dollar + 2 * sym.commission_per_lot_side)
+        assert actual <= r.risk_money + 1e-9
 
 
 @pytest.mark.parametrize("status", ["UNAVAILABLE", "STALE", "INCOMPLETE", "CHECKSUM_MISMATCH"])

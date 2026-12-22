@@ -7,8 +7,8 @@ evaluation, payout or reviewer code (static test). Every refusal has a bounded r
 Approved limits (DECISIONS.md 2026-12-13/16, unchanged): daily restrict 2% / stop 3%, total restrict
 5% / stop 7% (all of initial capital; daily from the Prague-midnight balance, total static); firm
 5% daily / 10% total modelled separately; risk 0.10% research baseline, 0.10-0.25% initial range,
-0.50% validated-only ceiling, 0.50% aggregate open risk; 50-point spread cap; 30-point adverse
-slippage allowance; 3 entries per Prague day; 30 minutes between entries; at most 2 same-direction
+0.50% validated-only ceiling, 0.50% aggregate open risk; $0.50/oz spread cap; $0.30/oz adverse
+slippage allowance (price units, so 2-digit and 3-digit gold get the same limit); 3 entries per Prague day; 30 minutes between entries; at most 2 same-direction
 positions from different strategies (this build starts with 1); no opposite positions; no adding
 to a loser; two consecutive losses latch an entry block until the next Prague day.
 """
@@ -51,8 +51,10 @@ class Limits:
     risk_max_initial_pct: float = 0.25
     risk_validated_max_pct: float = 0.50
     max_open_risk_pct: float = 0.50
-    max_spread_points: int = 50
-    slippage_allowance_points: int = 30
+    # US dollars per ounce, i.e. the unit XAUUSD is quoted in; never broker points, whose size
+    # depends on the symbol's digits (0.01 on 2-digit gold, 0.001 on 3-digit gold)
+    max_spread_usd: float = 0.50
+    slippage_allowance_usd: float = 0.30
     max_entries_per_day: int = 3
     min_minutes_between_entries: int = 30
     max_positions: int = 1                 # approved maximum is 2; this build starts with one
@@ -66,7 +68,7 @@ class Limits:
         "daily_restrict_pct": 2.0, "daily_stop_pct": 3.0, "total_restrict_pct": 5.0,
         "total_stop_pct": 7.0, "firm_daily_pct": 5.0, "firm_total_pct": 10.0,
         "risk_min_pct": 0.10, "risk_max_initial_pct": 0.25, "risk_validated_max_pct": 0.50,
-        "max_open_risk_pct": 0.50, "max_spread_points": 50, "slippage_allowance_points": 30,
+        "max_open_risk_pct": 0.50, "max_spread_usd": 0.50, "slippage_allowance_usd": 0.30,
         "max_entries_per_day": 3, "min_minutes_between_entries": 30, "loss_streak_limit": 2,
         "weekend_before_close_min": 120, "weekend_after_open_min": 60,
     }
@@ -77,13 +79,16 @@ class Limits:
         # larger is looser for these
         for k in ("daily_restrict_pct", "daily_stop_pct", "total_restrict_pct", "total_stop_pct",
                   "risk_max_initial_pct", "risk_validated_max_pct", "max_open_risk_pct",
-                  "max_spread_points", "max_entries_per_day", "loss_streak_limit"):
+                  "max_spread_usd", "max_entries_per_day", "loss_streak_limit"):
             if getattr(self, k) > a[k]:
                 loosened.append(k)
         # smaller is looser for these
-        for k in ("slippage_allowance_points", "min_minutes_between_entries",
+        for k in ("slippage_allowance_usd", "min_minutes_between_entries",
                   "weekend_before_close_min", "weekend_after_open_min"):
             if getattr(self, k) < a[k]:
+                loosened.append(k)
+        for k in ("max_spread_usd", "slippage_allowance_usd"):
+            if not math.isfinite(getattr(self, k)):      # NaN would pass both comparisons above
                 loosened.append(k)
         if self.firm_daily_pct != 5.0 or self.firm_total_pct != 10.0:
             loosened.append("firm limits are facts, not settings")
@@ -357,7 +362,7 @@ def worst_case_loss(volume: float, entry: float, stop: float, spread: float, s: 
     slippage allowance + gap allowance (if the position may be held through a gap) + round-trip
     commission + worst swap per night held."""
     gap = (lim.gap_allowance_points or 0.0) * s.point if nights > 0 else 0.0
-    dist = abs(entry - stop) + spread + lim.slippage_allowance_points * s.point + gap
+    dist = abs(entry - stop) + spread + lim.slippage_allowance_usd + gap
     ticks = dist / s.tick_size
     return volume * (ticks * s.tick_value_loss + 2 * s.commission_per_lot_side
                      + nights * s.swap_per_lot_night_worst)
@@ -464,8 +469,7 @@ def pre_trade(g: Guardian, p: Proposal, m: Market, s: SymbolFacts, open_pos: lis
         r.append("STALE_QUOTE")
     if m.ask < m.bid or m.bid <= 0:
         r.append("STALE_QUOTE")
-    spread_pts = (m.ask - m.bid) / s.point if s.point > 0 else float("inf")
-    if spread_pts > g.lim.max_spread_points + 1e-9:
+    if not s.point > 0 or m.ask - m.bid > g.lim.max_spread_usd + 1e-9:
         r.append("SPREAD_TOO_WIDE")
     if m.calendar_status != "OK":
         r.append("CALENDAR_UNAVAILABLE")
