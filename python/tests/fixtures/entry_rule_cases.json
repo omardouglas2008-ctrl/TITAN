@@ -7,7 +7,7 @@
     {"label": "two losses today: blocked until 00:00 Prague", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T08:00:00Z", -25.0], ["2026-12-17T09:00:00Z", -12.5]], "allowed": false, "until_utc": "2026-12-17T23:00:00Z"},
     {"label": "two losses, given newest first", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T09:00:00Z", -12.5], ["2026-12-17T08:00:00Z", -25.0]], "allowed": false, "until_utc": "2026-12-17T23:00:00Z"},
     {"label": "loss, win, loss: no streak", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T07:00:00Z", -25.0], ["2026-12-17T08:00:00Z", 40.0], ["2026-12-17T09:00:00Z", -12.5]], "allowed": true},
-    {"label": "win after two losses ends the streak", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T07:00:00Z", -25.0], ["2026-12-17T08:00:00Z", -12.5], ["2026-12-17T09:00:00Z", 5.0]], "allowed": true},
+    {"label": "win after two losses the same day: still blocked until 00:00 Prague", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T07:00:00Z", -25.0], ["2026-12-17T08:00:00Z", -12.5], ["2026-12-17T09:00:00Z", 5.0]], "allowed": false, "until_utc": "2026-12-17T23:00:00Z"},
     {"label": "break-even ends the streak", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T08:00:00Z", -25.0], ["2026-12-17T09:00:00Z", 0.0]], "allowed": true},
     {"label": "loss of one cent counts (commission only)", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T08:00:00Z", -25.0], ["2026-12-17T09:00:00Z", -0.01]], "allowed": false, "until_utc": "2026-12-17T23:00:00Z"},
     {"label": "two losses yesterday: allowed again today", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-16T08:00:00Z", -25.0], ["2026-12-16T09:00:00Z", -12.5]], "allowed": true},
@@ -17,7 +17,13 @@
     {"label": "after 23:00 UTC a new FTMO day has started", "now_utc": "2026-12-17T23:05:00Z", "closed": [["2026-12-17T21:00:00Z", -25.0], ["2026-12-17T22:30:00Z", -12.5]], "allowed": true},
     {"label": "losses at 23:10 UTC belong to the next FTMO day", "now_utc": "2026-12-17T23:30:00Z", "closed": [["2026-12-17T23:05:00Z", -25.0], ["2026-12-17T23:10:00Z", -12.5]], "allowed": false, "until_utc": "2026-12-18T23:00:00Z"},
     {"label": "summer: FTMO day ends 22:00 UTC", "now_utc": "2027-07-01T12:00:00Z", "closed": [["2027-07-01T10:00:00Z", -25.0], ["2027-07-01T11:00:00Z", -12.5]], "allowed": false, "until_utc": "2027-07-01T22:00:00Z"},
-    {"label": "Prague spring-forward day is 23 hours", "now_utc": "2027-03-28T12:00:00Z", "closed": [["2027-03-28T10:00:00Z", -25.0], ["2027-03-28T11:00:00Z", -12.5]], "allowed": false, "until_utc": "2027-03-28T22:00:00Z"}
+    {"label": "Prague spring-forward day is 23 hours", "now_utc": "2027-03-28T12:00:00Z", "closed": [["2027-03-28T10:00:00Z", -25.0], ["2027-03-28T11:00:00Z", -12.5]], "allowed": false, "until_utc": "2027-03-28T22:00:00Z"},
+    {"label": "two losses then break-even: still blocked today", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-17T07:00:00Z", -25.0], ["2026-12-17T08:00:00Z", -12.5], ["2026-12-17T09:00:00Z", 0.0]], "allowed": false, "until_utc": "2026-12-17T23:00:00Z"},
+    {"label": "two losses, win, loss: still blocked today", "now_utc": "2026-12-17T12:00:00Z", "closed": [["2026-12-17T07:00:00Z", -25.0], ["2026-12-17T08:00:00Z", -12.5], ["2026-12-17T09:00:00Z", 5.0], ["2026-12-17T10:00:00Z", -3.0]], "allowed": false, "until_utc": "2026-12-17T23:00:00Z"},
+    {"label": "loss yesterday, loss today, win today: still blocked", "now_utc": "2026-12-17T12:00:00Z", "closed": [["2026-12-16T15:00:00Z", -25.0], ["2026-12-17T08:00:00Z", -12.5], ["2026-12-17T09:00:00Z", 40.0]], "allowed": false, "until_utc": "2026-12-17T23:00:00Z"},
+    {"label": "two losses and a win yesterday: allowed today", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-16T08:00:00Z", -25.0], ["2026-12-16T09:00:00Z", -12.5], ["2026-12-16T10:00:00Z", 5.0]], "allowed": true},
+    {"label": "two losses yesterday, win today: allowed", "now_utc": "2026-12-17T10:00:00Z", "closed": [["2026-12-16T08:00:00Z", -25.0], ["2026-12-16T09:00:00Z", -12.5], ["2026-12-17T09:00:00Z", 5.0]], "allowed": true},
+    {"label": "block lifted by the new FTMO day, not by the win", "now_utc": "2026-12-17T23:05:00Z", "closed": [["2026-12-17T07:00:00Z", -25.0], ["2026-12-17T08:00:00Z", -12.5], ["2026-12-17T09:00:00Z", 5.0]], "allowed": true}
   ],
   "add_to_loser": [
     {"label": "no open position", "symbol": "XAUUSD.sim", "side": "BUY", "open": [], "allowed": true},

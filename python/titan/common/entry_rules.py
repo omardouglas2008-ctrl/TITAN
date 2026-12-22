@@ -1,7 +1,8 @@
 """Two entry rules Omar approved on 2026-12-16, as pure deterministic functions.
 
   1. LOSS STREAK: after two consecutive losing TITAN trades, no new entries until the next FTMO
-     trading day (00:00 Prague).
+     trading day (00:00 Prague). A later win or break-even the same day does not lift the block
+     (Omar 2026-12-17: the stricter persistent daily latch; same rule as the Risk Guardian).
   2. NO ADDING TO A LOSER: never open a position in the same direction on the same symbol while a
      TITAN position there is losing.
 
@@ -14,7 +15,8 @@ in python/tests/fixtures/entry_rule_cases.json. Wiring them into the order path 
 
 Readings that were chosen (stated so Omar can confirm them):
   * A trade is losing when its net result (profit + commission + swap + fee) is below -0.005,
-    i.e. at least one cent lost. Break-even (0.00) is not a loss and ends a streak.
+    i.e. at least one cent lost. Break-even (0.00) is not a loss and ends a streak
+    (the count restarts; a block already set that day stays).
   * Only TITAN's own closed trades count; trades of other sources never do.
   * The streak is not reset by the day change: a third loss in a row is again "two consecutive
     losing trades" and blocks the rest of that FTMO day.
@@ -66,21 +68,20 @@ def is_losing_trade(net: float) -> bool:
 def loss_streak_decision(closed: Sequence[ClosedResult], now_utc: datetime) -> RuleDecision:
     """Rule 1. `closed`: TITAN's closed trades, any order (sorted here by close time)."""
     trades = sorted(closed, key=lambda t: t.close_utc)
+    day_start = ftmo_day_start_utc(now_utc)
     streak = 0
-    for t in reversed(trades):
-        if not is_losing_trade(t.net):
-            break
-        streak += 1
-    if streak < LOSS_STREAK_LIMIT:
-        return RuleDecision(True, "LOSS_STREAK", f"{streak} losing trade(s) in a row")
-    last = trades[-1].close_utc
-    if last >= ftmo_day_start_utc(now_utc):
-        until = ftmo_day_end_utc(now_utc)
+    latched: tuple[int, datetime] | None = None      # (losses in a row, close of the last of them)
+    for t in trades:
+        streak = streak + 1 if is_losing_trade(t.net) else 0
+        if streak >= LOSS_STREAK_LIMIT and t.close_utc >= day_start:
+            latched = (streak, t.close_utc)          # stays set whatever closes later that day
+    if latched is not None:
+        n, last = latched
         return RuleDecision(False, "LOSS_STREAK",
-                            f"{streak} losing TITAN trades in a row, the last at {last:%Y-%m-%d %H:%M} "
-                            f"UTC: no new entries until the next FTMO day", until)
+                            f"{n} losing TITAN trades in a row, the last at {last:%Y-%m-%d %H:%M} "
+                            f"UTC: no new entries until the next FTMO day", ftmo_day_end_utc(now_utc))
     return RuleDecision(True, "LOSS_STREAK",
-                        f"{streak} losing trades in a row, the last on an earlier FTMO day")
+                        f"{streak} losing trade(s) in a row, none completing a streak this FTMO day")
 
 
 def is_losing_position(leg: OpenLeg) -> bool:

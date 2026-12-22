@@ -72,6 +72,6 @@ authoritative. The reports never feed risk, entries, strategy choice or position
 
 ## 4. Entry rules approved 2026-12-16
 
-Two losing TITAN trades in a row block new entries until the next FTMO day; TITAN never adds to
-a losing position. Both exist as fixed, tested functions in Python and MQL5 but are not yet
+Two losing TITAN trades in a row block new entries until the next FTMO day, even if a later trade
+that day wins; TITAN never adds to a losing position. Both exist as fixed, tested functions in Python and MQL5 but are not yet
 connected to any order path (Package 4, not approved).

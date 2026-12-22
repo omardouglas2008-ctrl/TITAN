@@ -3,7 +3,7 @@
 #ifndef TITAN_GENERATED_ENTRY_RULE_CASES_MQH
 #define TITAN_GENERATED_ENTRY_RULE_CASES_MQH
 
-int TitanStreakCaseCount(void) { return(16); }
+int TitanStreakCaseCount(void) { return(22); }
 
 // Loss-streak case i: TitanLossStreakBlocks must return !allowed (and until_utc when blocked).
 bool TitanStreakCase(const int i, string &label, datetime &now_utc, datetime &close_utc[],
@@ -66,10 +66,10 @@ bool TitanStreakCase(const int i, string &label, datetime &now_utc, datetime &cl
          close_utc[2] = D'2026.12.17 09:00:00'; net[2] = -12.5;
          return(true);
       case 5:
-         label = "win after two losses ends the streak";
+         label = "win after two losses the same day: still blocked until 00:00 Prague";
          now_utc = D'2026.12.17 10:00:00';
-         allowed = true;
-         until_utc = 0;
+         allowed = false;
+         until_utc = D'2026.12.17 23:00:00';
          ArrayResize(close_utc, 3);
          ArrayResize(net, 3);
          close_utc[0] = D'2026.12.17 07:00:00'; net[0] = -25.0;
@@ -176,6 +176,73 @@ bool TitanStreakCase(const int i, string &label, datetime &now_utc, datetime &cl
          ArrayResize(net, 2);
          close_utc[0] = D'2027.03.28 10:00:00'; net[0] = -25.0;
          close_utc[1] = D'2027.03.28 11:00:00'; net[1] = -12.5;
+         return(true);
+      case 16:
+         label = "two losses then break-even: still blocked today";
+         now_utc = D'2026.12.17 10:00:00';
+         allowed = false;
+         until_utc = D'2026.12.17 23:00:00';
+         ArrayResize(close_utc, 3);
+         ArrayResize(net, 3);
+         close_utc[0] = D'2026.12.17 07:00:00'; net[0] = -25.0;
+         close_utc[1] = D'2026.12.17 08:00:00'; net[1] = -12.5;
+         close_utc[2] = D'2026.12.17 09:00:00'; net[2] = 0.0;
+         return(true);
+      case 17:
+         label = "two losses, win, loss: still blocked today";
+         now_utc = D'2026.12.17 12:00:00';
+         allowed = false;
+         until_utc = D'2026.12.17 23:00:00';
+         ArrayResize(close_utc, 4);
+         ArrayResize(net, 4);
+         close_utc[0] = D'2026.12.17 07:00:00'; net[0] = -25.0;
+         close_utc[1] = D'2026.12.17 08:00:00'; net[1] = -12.5;
+         close_utc[2] = D'2026.12.17 09:00:00'; net[2] = 5.0;
+         close_utc[3] = D'2026.12.17 10:00:00'; net[3] = -3.0;
+         return(true);
+      case 18:
+         label = "loss yesterday, loss today, win today: still blocked";
+         now_utc = D'2026.12.17 12:00:00';
+         allowed = false;
+         until_utc = D'2026.12.17 23:00:00';
+         ArrayResize(close_utc, 3);
+         ArrayResize(net, 3);
+         close_utc[0] = D'2026.12.16 15:00:00'; net[0] = -25.0;
+         close_utc[1] = D'2026.12.17 08:00:00'; net[1] = -12.5;
+         close_utc[2] = D'2026.12.17 09:00:00'; net[2] = 40.0;
+         return(true);
+      case 19:
+         label = "two losses and a win yesterday: allowed today";
+         now_utc = D'2026.12.17 10:00:00';
+         allowed = true;
+         until_utc = 0;
+         ArrayResize(close_utc, 3);
+         ArrayResize(net, 3);
+         close_utc[0] = D'2026.12.16 08:00:00'; net[0] = -25.0;
+         close_utc[1] = D'2026.12.16 09:00:00'; net[1] = -12.5;
+         close_utc[2] = D'2026.12.16 10:00:00'; net[2] = 5.0;
+         return(true);
+      case 20:
+         label = "two losses yesterday, win today: allowed";
+         now_utc = D'2026.12.17 10:00:00';
+         allowed = true;
+         until_utc = 0;
+         ArrayResize(close_utc, 3);
+         ArrayResize(net, 3);
+         close_utc[0] = D'2026.12.16 08:00:00'; net[0] = -25.0;
+         close_utc[1] = D'2026.12.16 09:00:00'; net[1] = -12.5;
+         close_utc[2] = D'2026.12.17 09:00:00'; net[2] = 5.0;
+         return(true);
+      case 21:
+         label = "block lifted by the new FTMO day, not by the win";
+         now_utc = D'2026.12.17 23:05:00';
+         allowed = true;
+         until_utc = 0;
+         ArrayResize(close_utc, 3);
+         ArrayResize(net, 3);
+         close_utc[0] = D'2026.12.17 07:00:00'; net[0] = -25.0;
+         close_utc[1] = D'2026.12.17 08:00:00'; net[1] = -12.5;
+         close_utc[2] = D'2026.12.17 09:00:00'; net[2] = 5.0;
          return(true);
      }
    return(false);

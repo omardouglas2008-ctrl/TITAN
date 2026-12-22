@@ -8,7 +8,8 @@ from __future__ import annotations
 import ast
 import json
 import re
-from datetime import datetime, timezone
+import random
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -39,9 +40,32 @@ def test_add_to_loser_shared_cases(case):
     assert d.allowed is case["allowed"] and d.rule == "NO_ADDING_TO_LOSER"
 
 
+def test_same_block_as_the_risk_guardian():
+    """The stateless rule and the guardian's persistent latch agree at every moment of random histories."""
+    from titan.engine import guardian as G
+    rng = random.Random(20261222)
+    blocked = 0
+    for _ in range(400):
+        g, closed = G.Guardian(G.Limits(initial_capital=100_000.0)), []
+        t = datetime(2026, 3, 27, tzinfo=timezone.utc) + timedelta(minutes=rng.randrange(400_000))
+        for _ in range(12):
+            t += timedelta(minutes=rng.choice([5, 90, 400, 1500]))
+            net = rng.choice([-25.0, -12.5, -0.01, 0.0, 40.0])
+            closed.append(ClosedResult(t, net))
+            g.on_position_completed(int(t.timestamp()), net)
+            for later in (0, 30, 600, 1440):
+                now = t + timedelta(minutes=later)
+                d = loss_streak_decision(closed, now)
+                assert d.allowed is (g.st.streak_latch_until <= now.timestamp())
+                if not d.allowed:
+                    assert d.until_utc.timestamp() == g.st.streak_latch_until
+                    blocked += 1
+    assert blocked > 500
+
+
 def test_fixture_covers_the_edges():
     labels = " ".join(c["label"] for c in CASES["loss_streak"])
-    for word in ("break-even", "yesterday", "third loss", "23:10", "summer", "spring-forward"):
+    for word in ("still blocked", "break-even", "yesterday", "third loss", "23:10", "summer", "spring-forward"):
         assert word in labels
     assert sum(not c["allowed"] for c in CASES["add_to_loser"]) >= 5
 

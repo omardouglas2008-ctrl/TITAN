@@ -1,7 +1,8 @@
 //+------------------------------------------------------------------+
 //| TITAN — two entry rules Omar approved on 2026-12-16              |
 //|  1. After two consecutive losing TITAN trades: no new entries     |
-//|     until the next FTMO day (00:00 Prague).                       |
+//|     until the next FTMO day (00:00 Prague). A later win the same  |
+//|     day does not lift the block (Omar 2026-12-17).                |
 //|  2. Never add to a losing position (same symbol, same direction). |
 //| Pure functions, fixed constants, no inputs that can disable them. |
 //| Mirrors python/titan/common/entry_rules.py; shared cases in       |
@@ -23,7 +24,8 @@ bool TitanIsLosingTrade(const double net)
   }
 
 // Rule 1. close_utc[]/net[]: TITAN's closed trades (any order). Returns true when entries are
-// blocked; until_utc = start of the next FTMO day. streak = losing trades in a row at the end.
+// blocked; until_utc = start of the next FTMO day. streak = losing trades in a row at the end
+// (it can be 0 while blocked: a win restarts the count but never lifts today's block).
 bool TitanLossStreakBlocks(const datetime &close_utc[], const double &net[], const int n,
                            const datetime now_utc, datetime &until_utc, int &streak)
   {
@@ -43,20 +45,17 @@ bool TitanLossStreakBlocks(const datetime &close_utc[], const double &net[], con
         }
       idx[j] = i;
      }
-   for(int k = n - 1; k >= 0; k--)
+   datetime day_start = TitanFtmoDayStartUtc(now_utc);
+   bool latched = false;
+   for(int k = 0; k < n; k++)
      {
-      if(!TitanIsLosingTrade(net[idx[k]]))
-         break;
-      streak++;
+      streak = TitanIsLosingTrade(net[idx[k]]) ? streak + 1 : 0;
+      if(streak >= TITAN_LOSS_STREAK_LIMIT && close_utc[idx[k]] >= day_start)
+         latched = true;                       // stays set whatever closes later that day
      }
-   if(streak < TITAN_LOSS_STREAK_LIMIT)
-      return(false);
-   if(close_utc[idx[n - 1]] >= TitanFtmoDayStartUtc(now_utc))
-     {
+   if(latched)
       until_utc = TitanFtmoDayEndUtc(now_utc);
-      return(true);
-     }
-   return(false);
+   return(latched);
   }
 
 // A position is losing when price moved against it or floating P/L (profit + swap) is below
