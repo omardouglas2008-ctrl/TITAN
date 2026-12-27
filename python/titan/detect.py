@@ -20,9 +20,10 @@ import sqlite3
 import sys
 import time
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from titan.common.account_rules import LedgerEntry, Recognition, recognise, rule_set
 from titan.common.config import ConfigError, RiskConfig, default_account_file, load_risk_config
 from titan.common.health import evaluate_health
 from titan.common.logging_setup import setup_logging
@@ -76,6 +77,16 @@ def _inspect(mt5: MT5Connector, name: str, cfg: RiskConfig, account_currency: st
     return EXIT_OK
 
 
+def _recognise(mt5: MT5Connector, account, cfg: RiskConfig) -> Recognition:
+    """Account size from the full deal history. Order matters here, exact times don't, so an
+    unconfirmed server offset (read as 0) can't change the answer."""
+    deals = mt5.deals_between(datetime(2015, 1, 1, tzinfo=timezone.utc),
+                              datetime.now(timezone.utc) + timedelta(days=2), cfg.server_utc_offset_s or 0)
+    entries = [LedgerEntry(d.kind, d.profit if d.kind == "CREDIT" else d.cash) for d in deals]
+    return recognise(entries, currency=account.currency, balance=account.balance,
+                     profile_size=cfg.initial_capital)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
@@ -107,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_DB
 
     mt5 = MT5Connector()
-    account = spec = tick = est_offset_s = gold_named = None
+    account = spec = tick = est_offset_s = gold_named = recognition = None
     connected = False
     errors: list[str] = []
     now_ms = int(time.time() * 1000)
@@ -117,6 +128,7 @@ def main(argv: list[str] | None = None) -> int:
         account = mt5.account()
         if args.inspect_symbol:
             return _inspect(mt5, args.inspect_symbol, cfg, account.currency)
+        recognition = _recognise(mt5, account, cfg)
         wanted = args.symbol or cfg.instrument_symbol
         configured = wanted is not None and wanted == cfg.instrument_symbol
         symbol = mt5.find_gold_symbol(wanted, allow_usd_base=configured and cfg.instrument_allow_usd_base)
@@ -141,7 +153,8 @@ def main(argv: list[str] | None = None) -> int:
     # same tick, so using it for freshness would be circular (a stale tick could "prove" itself).
     report = evaluate_health(cfg=cfg, terminal_connected=connected, account=account, spec=spec,
                              tick=tick, now_ms=now_ms, db_ok=True,
-                             server_utc_offset_s=cfg.server_utc_offset_s)
+                             server_utc_offset_s=cfg.server_utc_offset_s,
+                             recognition=recognition)
     now = dbmod._now()
     with conn:
         if account is not None:
@@ -178,6 +191,15 @@ def main(argv: list[str] | None = None) -> int:
                  f" (expected 1:{cfg.expected_leverage} -> "
                  f"{'MATCH' if account.leverage == cfg.expected_leverage else 'MISMATCH'})"))
         print(f"Balance: {account.balance:.2f}  Equity: {account.equity:.2f}")
+        if recognition is not None:
+            size = "unknown" if recognition.size is None else f"${recognition.size:,.0f}"
+            print(f"Account size from its own history: {size} (profile ${cfg.initial_capital:,.0f}) -> "
+                  + ("RECOGNISED" if recognition.ok else "BLOCKED: " + ", ".join(recognition.reasons)))
+        r = rule_set(cfg.ftmo_rule_set)
+        print(f"FTMO rule set: {cfg.ftmo_rule_set or 'not set'} -> daily loss {r.daily_loss_pct:g}%, "
+              f"TITAN restricts at {r.daily_restrict_pct:g}% and stops at {r.daily_stop_pct:g}%"
+              + ("" if cfg.ftmo_rule_set == r.name else
+                 " (strictest set, shown until Omar confirms the order form)"))
         if not cfg.account_confirmed:
             print("Account identity: UNVERIFIED - not treated as the FTMO account "
                   "(see docs/ACCOUNT_VERIFICATION.md)")

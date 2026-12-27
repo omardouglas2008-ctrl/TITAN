@@ -70,7 +70,7 @@ bool TitanWriteStatus(const string payload_json, const int ttl_s)
                 TitanJsonStr("created_utc", TitanIsoUtc(TimeGMT())) + "," +
                 "\"ttl_s\":" + IntegerToString(ttl_s) + "," +
                 "\"payload\":" + payload_json + "}";
-   return(TitanAtomicWriteCommon(TITAN_COMMON_DIR + "\\state\\ea_status.json", env));
+   return(TitanAtomicWriteCommon(TitanDir() + "\\state\\ea_status.json", env));
   }
 
 #endif

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from fake_mt5 import FakeMT5
+from fake_mt5 import FakeMT5, deal
 from test_instrument_identity import PIN, SIM_INFO, T0
 from titan.common.config import (ACCOUNT_KEYS, ConfigError, apply_account_file, default_account_file,
                                  load_risk_config, parse_risk_config)
@@ -211,7 +211,8 @@ def _fresh(**kw):
 def test_detect_uses_local_account_file(monkeypatch, tmp_path, capsys):
     from titan import detect
     cfg_path, acc = write_pair(tmp_path)
-    fake = _fresh()
+    fake = _fresh(deals=[deal(1, 0, 1_765_000_000, type=2, profit=10000.0),
+                         deal(2, 5, 1_765_100_000, entry=1, profit=-421.96)])
     monkeypatch.setattr(detect, "MT5Connector", lambda: MT5Connector(fake))
     monkeypatch.setattr(detect, "REPO", tmp_path)
     assert detect.main(["--config", str(cfg_path), "--db", str(tmp_path / "t.db")]) == 0

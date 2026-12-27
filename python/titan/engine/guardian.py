@@ -90,8 +90,11 @@ class Limits:
         for k in ("max_spread_usd", "slippage_allowance_usd"):
             if not math.isfinite(getattr(self, k)):      # NaN would pass both comparisons above
                 loosened.append(k)
-        if self.firm_daily_pct != 5.0 or self.firm_total_pct != 10.0:
+        # FTMO's daily limit is 5%, or 3% on some Swing accounts bought from 2026-12-17
+        if self.firm_daily_pct not in (3.0, 5.0) or self.firm_total_pct != 10.0:
             loosened.append("firm limits are facts, not settings")
+        if not 0 < self.daily_restrict_pct < self.daily_stop_pct < self.firm_daily_pct:
+            loosened.append("daily stop must stay inside the firm's daily limit")
         if not (0 < self.max_positions <= 2):
             loosened.append("max_positions")
         if self.risk_baseline_pct != self.risk_min_pct:

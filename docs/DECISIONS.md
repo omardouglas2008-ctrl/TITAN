@@ -307,3 +307,26 @@ $0.001 on 3-digit gold such as XAUUSD.sim, so the same setting meant ten times l
 - `weekend_gap_allowance_points` is still in points. It is null, so weekend holds stay refused; it
   needs the same change before a value is ever set.
 - `Guardian.mqh` and `EntryRules.mqh` have not been compiled in MetaEditor since this change.
+
+## 2026-12-27 — Final bot, section 5 of Omar's completion checklist (branch, not merged)
+
+Omar sent the completion checklist and asked for it to be completed. The integration is built as code
+that **cannot send an order**. On 2026-12-16 Packages 4-5 were held for a separate approval. What is
+built here covers their decision side only; the send step, fill checks and closing positions are still
+not built and still need that approval. Demo testing and deployment each need Omar's own yes.
+
+- **Daily levels on a 3% account.** ftmo.com now lists a 3% daily limit and a 6% Verification target
+  for 2-Step Swing accounts bought from 2026-12-17 by traders from selected countries (read
+  2026-12-27). TITAN's approved 3% daily stop would then sit exactly on FTMO's limit. On those
+  accounts TITAN uses 1.2% / 1.8%, the same shares of FTMO's limit as 2% / 3% are of 5%. Limits can
+  only get stricter this way. Until Omar confirms the rule set (`ftmo.rule_set`), the strict one is
+  used and the account stays unverified.
+- **Account size** comes from the first deposit in the account's history, never from today's
+  balance. Any other deposit, withdrawal, credit or cent that doesn't add up blocks trading.
+- **Leverage** is never typed in for sizing: margin comes from the broker's own calculation, so gold
+  at 1:15 on a 1:30 account is handled. The 1:15 figure itself is still to be read from the terminal.
+- **Anything open on the account that isn't TITAN's** blocks new entries and is never touched.
+- **A stop can be requested from outside** (dashboard, terminal variable), but only a new written
+  reason in the EA's own inputs can clear one.
+- `test_entry_rules.py` no longer says that only tests use the entry rules: the dry-run engine does
+  now. It checks instead that this build has no send step.

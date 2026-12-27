@@ -18,6 +18,12 @@
 #include <TITAN/Generated/SpecParityCases.mqh>
 #include <TITAN/Risk/EntryRules.mqh>
 #include <TITAN/Generated/EntryRuleCases.mqh>
+#include <TITAN/Core/AccountRules.mqh>
+#include <TITAN/Generated/AccountCases.mqh>
+#include <TITAN/Execution/OrderPlan.mqh>
+#include <TITAN/Market/NewsCalendar.mqh>
+#include <TITAN/Risk/StateStore.mqh>
+#include <TITAN/Risk/Controls.mqh>
 
 int g_pass = 0, g_fail = 0;
 
@@ -197,6 +203,98 @@ void OnStart(void)
    Check(StringFormat("no adding to a loser: %d shared cases match Python", TitanLoserCaseCount()),
          TitanLoserCaseCount() > 0 && loser_fail == 0);
    Check("loss-streak limit is 2", TITAN_LOSS_STREAK_LIMIT == 2);
+
+   // --- account recognition and FTMO rule sets (shared cases with Python) ---
+   int acc_fail = 0;
+   for(int i = 0; i < TitanAccountCaseCount(); i++)
+     {
+      string label, currency, want;
+      string kinds[];
+      double balance, profile, size_want, size_got;
+      double amounts[];
+      if(!TitanAccountCase(i, label, currency, balance, profile, kinds, amounts, size_want, want))
+        {
+         acc_fail++;
+         continue;
+        }
+      string got = TitanRecognise(kinds, amounts, ArraySize(kinds), currency, balance, profile, size_got);
+      if(got != want || size_got != size_want)
+        {
+         acc_fail++;
+         PrintFormat("   account %d '%s': got '%s' %.2f", i, label, got, size_got);
+        }
+     }
+   Check(StringFormat("account recognition: %d shared cases match Python", TitanAccountCaseCount()),
+         TitanAccountCaseCount() > 0 && acc_fail == 0);
+   int set_fail = 0;
+   for(int i = 0; i < TitanRuleSetCaseCount(); i++)
+     {
+      string name;
+      double v[];
+      TitanRuleSet rs;
+      if(!TitanRuleSetCase(i, name, v))
+        {
+         set_fail++;
+         continue;
+        }
+      TitanLoadRuleSet(name, rs);
+      if(rs.daily_loss_pct != v[0] || rs.max_loss_pct != v[1] || rs.restrict_pct != v[2] ||
+         rs.stop_pct != v[3] || rs.challenge_target_pct != v[4] || rs.verification_target_pct != v[5])
+        {
+         set_fail++;
+         PrintFormat("   rule set %d '%s' differs", i, name);
+        }
+     }
+   Check(StringFormat("FTMO rule sets: %d shared cases match Python", TitanRuleSetCaseCount()),
+         TitanRuleSetCaseCount() > 0 && set_fail == 0);
+
+   // --- daily limits can only become stricter ---
+   Check("daily limits tighten to 1.2/1.8/3", GTightenDaily(1.2, 1.8, 3.0) && g_daily_stop_pct == 1.8);
+   Check("daily limits never loosen", !GTightenDaily(2.0, 3.0, 5.0) && g_daily_stop_pct == 1.8);
+   Check("stop must stay inside FTMO's limit", !GTightenDaily(1.0, 1.5, 1.5) && g_firm_daily_pct == 3.0);
+
+   // --- news windows ---
+   datetime ev = D'2026.12.30 15:00:00';
+   Check("news 30 min before is blocked", TitanInNewsWindow(ev, ev - 1800, false));
+   Check("news 30 min 1 s before is open", !TitanInNewsWindow(ev, ev - 1801, false));
+   Check("news 30 min after is blocked", TitanInNewsWindow(ev, ev + 1800, false));
+   Check("big news 60 min before is blocked", TitanInNewsWindow(ev, ev - 3600, true));
+   Check("big news names", TitanIsTier1Event("FOMC Statement") && TitanIsTier1Event("Nonfarm Payrolls") &&
+         TitanIsTier1Event("Core CPI m/m") && !TitanIsTier1Event("ISM Manufacturing PMI"));
+
+   // --- order plan (never sent) ---
+   TitanSymbolSpec ps = sim;
+   ps.tick_size = 0.01;
+   ps.point = 0.01;
+   ps.digits = 2;
+   ps.volume_min = 0.01;
+   ps.volume_step = 0.01;
+   ps.volume_max = 10.0;
+   ps.filling_mode = SYMBOL_FILLING_IOC;
+   Check("buy stop rounds towards the entry", MathAbs(TitanStopToTick(4395.301, 1, ps) - 4395.31) < 1e-9);
+   Check("sell stop rounds towards the entry", MathAbs(TitanStopToTick(4405.309, -1, ps) - 4405.30) < 1e-9);
+   TitanOrderPlan plan;
+   TitanBuildPlan(ps, 1, 1, 0.02, 4400.0, 4395.0, 4410.0, 0.30, plan);
+   Check("order plan", plan.ok && plan.magic == TITAN_MAGIC_BASE + 1 && plan.deviation_points == 30 &&
+         plan.filling == "IOC");
+   TitanBuildPlan(ps, 1, 1, 0.015, 4400.0, 4395.0, 4410.0, 0.30, plan);
+   Check("volume off the broker's step is refused", !plan.ok && plan.reason == "VOLUME_INVALID");
+   TitanBuildPlan(ps, 1, 1, 0.02, 4400.0, 0.0, 4410.0, 0.30, plan);
+   Check("no stop is refused", !plan.ok && plan.reason == "NO_STOP");
+   TitanBuildPlan(ps, 1, -1, 0.02, 4400.0, 4395.0, 4390.0, 0.30, plan);
+   Check("stop on the wrong side is refused", !plan.ok && plan.reason == "STOP_WRONG_SIDE");
+   Check("no send step in this build", !TITAN_SENDING_BUILT);
+
+   // --- saved state and stop requests ---
+   string dumps;
+   long rev;
+   string wrapped = TitanStateWrap("abc@def", 7);
+   Check("saved state reads back", TitanStateUnwrap(wrapped, dumps, rev) && dumps == "abc@def" && rev == 7);
+   Check("changed state is detected", !TitanStateUnwrap(wrapped + "x", dumps, rev));
+   Check("empty state is detected", !TitanStateUnwrap("", dumps, rev));
+   Check("stop request: entry block", TitanParseRequest("TITAN1|ENTRY_BLOCK|x") == "ENTRY_BLOCK");
+   Check("stop request: anything unclear is a kill", TitanParseRequest("TITAN1|KILL|x") == "KILL" &&
+         TitanParseRequest("") == "KILL" && TitanParseRequest("RESET") == "KILL");
 
    // --- magic range / JSON ---
    Check("own magic", TitanIsOwnMagic(7700003));

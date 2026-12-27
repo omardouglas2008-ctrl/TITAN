@@ -33,13 +33,27 @@
 #define G_MAGIC_BASE         7700000
 #define G_MAGIC_MAX          7700099
 
+// The account's daily levels. They start at the approved values and can only be tightened, for
+// accounts where FTMO's own daily limit is 3% instead of 5% (Swing, bought from 2026-12-17).
+double g_daily_restrict_pct = G_DAILY_RESTRICT_PCT;
+double g_daily_stop_pct     = G_DAILY_STOP_PCT;
+double g_firm_daily_pct     = G_FIRM_DAILY_PCT;
+
+bool GTightenDaily(const double restrict_pct, const double stop_pct, const double firm_pct)
+  {
+   if(!(restrict_pct > 0 && restrict_pct < stop_pct && stop_pct < firm_pct)) return false;
+   if(restrict_pct > g_daily_restrict_pct || stop_pct > g_daily_stop_pct || firm_pct > g_firm_daily_pct) return false;
+   g_daily_restrict_pct = restrict_pct; g_daily_stop_pct = stop_pct; g_firm_daily_pct = firm_pct;
+   return true;
+  }
+
 struct Floors { double daily_restrict, daily_stop, firm_daily, total_restrict, total_stop, firm_total; };
 
 void GFloors(const double initial, const double day_start_bal, Floors &f)
   {
-   f.daily_restrict = day_start_bal - G_DAILY_RESTRICT_PCT / 100 * initial;
-   f.daily_stop     = day_start_bal - G_DAILY_STOP_PCT / 100 * initial;
-   f.firm_daily     = day_start_bal - G_FIRM_DAILY_PCT / 100 * initial;
+   f.daily_restrict = day_start_bal - g_daily_restrict_pct / 100 * initial;
+   f.daily_stop     = day_start_bal - g_daily_stop_pct / 100 * initial;
+   f.firm_daily     = day_start_bal - g_firm_daily_pct / 100 * initial;
    f.total_restrict = initial * (1 - G_TOTAL_RESTRICT_PCT / 100);
    f.total_stop     = initial * (1 - G_TOTAL_STOP_PCT / 100);
    f.firm_total     = initial * (1 - G_FIRM_TOTAL_PCT / 100);

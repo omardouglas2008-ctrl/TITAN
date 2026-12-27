@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from fake_mt5 import FakeMT5
+from fake_mt5 import FakeMT5, deal
 from titan.common.config import parse_risk_config
 from titan.common.health import evaluate_health
 from titan.common.models import HealthState, MarginMode
@@ -328,7 +328,8 @@ def test_detect_exit_code_zero_when_confirmed(monkeypatch, tmp_path, capsys):
                           server_utc_offset_s=7200)
     p = tmp_path / "c.json"
     p.write_text(json.dumps(raw), encoding="utf-8")
-    monkeypatch.setattr(detect, "MT5Connector", lambda: MT5Connector(_fresh_fake()))
+    monkeypatch.setattr(detect, "MT5Connector", lambda: MT5Connector(_fresh_fake(
+        deals=[deal(1, 0, 1_765_000_000, type=2, profit=100000.0)])))
     monkeypatch.setattr(detect, "REPO", tmp_path)
     assert detect.main(["--config", str(p), "--db", str(tmp_path / "t.db")]) == 0
     assert "MATCH" in capsys.readouterr().out

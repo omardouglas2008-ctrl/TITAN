@@ -6,6 +6,7 @@ live trading as disabled while the config says so.
 """
 from __future__ import annotations
 
+from titan.common.account_rules import Recognition
 from titan.common.config import RiskConfig
 from titan.common.models import (AccountSnapshot, ExecutionMode, HealthReport, HealthState,
                                  MarginMode, SymbolSpec, TickSnapshot)
@@ -28,9 +29,12 @@ def evaluate_health(*, cfg: RiskConfig, terminal_connected: bool,
                     account: AccountSnapshot | None, spec: SymbolSpec | None,
                     tick: TickSnapshot | None, now_ms: int, db_ok: bool,
                     market_open: bool = True,
-                    server_utc_offset_s: int | None = None) -> HealthReport:
+                    server_utc_offset_s: int | None = None,
+                    recognition: Recognition | None = None) -> HealthReport:
     """`now_ms` is real UTC. MT5 tick times are in the server clock, so tick age needs
     `server_utc_offset_s` (server - UTC); unknown offset = freshness can't be proven = BLOCKED.
+    `recognition` is the account size read from the deal history (titan.common.account_rules);
+    callers that have the history pass it, and anything but a clean match blocks.
     """
     checks: dict[str, bool] = {}
     reasons: list[str] = []
@@ -66,6 +70,9 @@ def evaluate_health(*, cfg: RiskConfig, terminal_connected: bool,
         check("account_size_matches", lo < account.balance <= hi,
               f"balance {account.balance:.2f} outside {lo:.0f}-{hi:.0f} for the "
               f"{cfg.initial_capital:.0f} profile: not the configured account")
+        if recognition is not None:
+            check("account_size_recognised", recognition.ok,
+                  "account size not recognised from its history: " + ", ".join(recognition.reasons))
         if cfg.expected_leverage is not None:
             check("leverage_matches", account.leverage == cfg.expected_leverage,
                   f"account leverage 1:{account.leverage} differs from the expected "

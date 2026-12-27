@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TITAN monitor</title>
+<style nonce="{{nonce}}">
+:root { color-scheme: light dark; --page:#f9f9f9; --surface:#fff; --ink:#191919; --muted:#666; --line:#e7e7e7; --series:#257de0;
+  --good:#0aac23; --warn:#fbb315; --serious:#f18a59; --critical:#dc3c3d; }
+@media (prefers-color-scheme: dark) { :root { --page:#0b0b0b; --surface:#191919; --ink:#efefef; --muted:#9c9c9c; --line:#303030; --series:#338ced; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--page); color:var(--ink); font:15px/1.45 system-ui, "Segoe UI", sans-serif; }
+main { max-width:1080px; margin:0 auto; padding:24px 16px 48px; }
+header { display:flex; flex-wrap:wrap; gap:4px 16px; align-items:baseline; margin-bottom:16px; }
+h1 { font-size:20px; margin:0; } h2 { font-size:15px; margin:0 0 12px; } p { margin:0; }
+.muted { color:var(--muted); } .small { font-size:13px; }
+.grid { display:grid; align-items:start; grid-template-columns:repeat(12, minmax(0,1fr)); gap:16px; }
+section { background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:16px; grid-column:span 6; min-width:0; }
+section.wide { grid-column:span 12; } section.main { grid-column:span 7; } section.side { grid-column:span 5; }
+@media (max-width:760px) { section, section.main, section.side { grid-column:span 12; } }
+#state { display:flex; gap:12px; align-items:flex-start; } #state strong { font-size:22px; line-height:1.25; display:block; }
+.dot { width:14px; height:14px; flex:none; margin-top:7px; border-radius:50%; background:var(--muted); }
+.s0 { background:var(--good); } .s2 { background:var(--warn); border-radius:2px; transform:rotate(45deg); }
+.s3 { background:var(--serious); border-radius:2px; } .s4 { background:var(--critical); clip-path:polygon(50% 0,100% 100%,0 100%); border-radius:0; }
+ul { margin:0; padding:0; list-style:none; } li { padding:8px 0; border-top:1px solid var(--line); } li:first-child { border-top:0; padding-top:0; }
+dl { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:8px 12px; margin:0; } dt { color:var(--muted); } dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.scroll { overflow-x:auto; } table { width:100%; border-collapse:collapse; } th { text-align:left; font-weight:500; color:var(--muted); }
+th, td { padding:8px 12px 8px 0; border-top:1px solid var(--line); vertical-align:top; } thead th { border-top:0; padding-top:0; } td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tag { display:inline-flex; gap:8px; align-items:center; white-space:nowrap; } .tag .dot { width:10px; height:10px; margin:0; }
+svg { display:block; width:100%; height:240px; } svg text { fill:var(--muted); font-size:12px; }
+.lim { stroke-width:1.5; fill:none; } .tip { position:absolute; pointer-events:none; background:var(--ink); color:var(--surface); border-radius:4px; padding:4px 8px; font-size:13px; white-space:nowrap; }
+.plot { position:relative; }
+button { font:inherit; min-height:40px; padding:8px 14px; border-radius:6px; border:1px solid var(--muted); background:transparent; color:var(--ink); cursor:pointer; }
+button.danger { border-color:var(--critical); background:var(--critical); color:#fff; } button:focus-visible { outline:2px solid var(--series); outline-offset:2px; }
+.row { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; } #confirm { margin-top:12px; } [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+<header><h1>TITAN monitor</h1><p class="muted small" id="heard">Connecting…</p></header>
+<div class="grid">
+  <section class="wide" id="state" aria-live="polite"><span class="dot"></span><div><strong>Connecting…</strong><p class="muted"></p></div></section>
+  <section class="main"><h2>Equity, last 24 hours</h2><div class="plot" id="plot"></div><p class="muted small" id="plotnote"></p></section>
+  <section class="side"><h2>Room before each loss level</h2><div class="scroll"><table><thead><tr><th>Level</th><th class="n">Equity</th><th class="n">Room left</th></tr></thead><tbody id="limits"></tbody></table></div><p class="muted small" id="limitnote"></p></section>
+  <section><h2>Why it isn't trading</h2><ul id="blocks"></ul></section>
+  <section><h2>Account and checks</h2><dl id="facts"></dl></section>
+  <section class="wide"><h2>Alerts</h2><div class="scroll"><table><thead><tr><th>Level</th><th>What happened</th><th>Started</th><th>Ended</th></tr></thead><tbody id="alerts"></tbody></table></div></section>
+  <section class="wide"><h2>Stop TITAN</h2>
+    <p class="muted">A stop can only be lifted in MetaTrader, with a written reason. This page can't start or resume anything.</p>
+    <div class="row" id="ask"><button data-mode="ENTRY_BLOCK">Block new trades</button><button class="danger" data-mode="KILL">Emergency stop</button></div>
+    <div id="confirm" hidden><p id="confirmtext"></p><div class="row"><button class="danger" id="yes"></button><button id="no">Cancel</button></div></div>
+    <p class="small" id="stopnote" role="status"></p>
+  </section>
+</div>
+</main>
+<script nonce="{{nonce}}">
+"use strict";
+const key = new URLSearchParams(location.search).get("key");
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const fill = (id, kids) => $(id).replaceChildren(...kids);
+const usd = v => typeof v === "number" ? v.toLocaleString("en-US", { style: "currency", currency: "USD" }) : "Unknown";
+const when = iso => iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+const LEVEL = { 1: "Info", 2: "Warning", 3: "Serious", 4: "Critical" };
+const DOT = { 1: "dot", 2: "dot s2", 3: "dot s3", 4: "dot s4" };
+const STATES = {
+  NORMAL: ["No loss limit reached", 0], RESTRICTED: ["First loss level reached: minimum risk only", 2],
+  HALTED_DAY: ["Stopped until the next FTMO day: daily loss level reached", 3],
+  HALTED_TOTAL: ["Stopped: total loss level reached", 4], KILLED: ["Stopped by the emergency stop", 4] };
+
+function headline(s) {
+  const st = s.status, e = st && st.engine;
+  if (!st) return ["No news from TITAN yet", "Start the TITAN EA in MetaTrader. This page updates by itself.", 4];
+  if (s.silent) return ["TITAN has gone silent", "Everything below is from " + when(s.heard) + ". Check that MetaTrader is open and connected.", 4];
+  if (!e) return ["This TITAN version doesn't report its limits", "Update the EA in MetaTrader.", 3];
+  const [text, level] = STATES[e.state] || ["Unknown state: " + e.state, 4];
+  const worst = Math.max(level, ...s.alerts.filter(a => !a.closed_utc).map(a => a.severity));
+  return [text, "Practice version: it decides and records, but can't place trades.", worst < 2 ? 0 : worst];
+}
+
+function limits(s) {
+  const e = s.status && s.status.engine, L = e && e.limits, eq = s.status && s.status.equity;
+  if (!L) { fill("limits", []); $("limitnote").textContent = "Shown once TITAN reports."; return []; }
+  const rows = [["Daily warning", L.daily_restrict], ["TITAN daily stop", L.daily_stop], ["FTMO daily limit", L.ftmo_daily],
+    ["Total warning", L.total_restrict], ["TITAN total stop", L.total_stop], ["FTMO total limit", L.ftmo_total]];
+  fill("limits", rows.map(([name, v]) => { const tr = el("tr"); tr.append(el("td", name), el("td", usd(v), "n"), el("td", eq > v ? usd(eq - v) : "Reached", "n")); return tr; }));
+  const set = e.account.rule_set === "STANDARD" ? "FTMO 5% daily limit" : "FTMO 3% daily limit";
+  $("limitnote").textContent = L.known ? set + (e.account.rule_set_confirmed ? "." : ", assumed because it isn't confirmed.") :
+    "Daily levels are estimates: the account or the broker's clock isn't confirmed.";
+  return L.known ? [["TITAN daily stop", L.daily_stop, "--warn"], ["FTMO daily limit", L.ftmo_daily, "--critical"]] : [];
+}
+
+const NS = "http://www.w3.org/2000/svg";
+const sv = (tag, at, text) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (text != null) e.textContent = text; return e; };
+function chart(points, lines) {
+  const box = $("plot"), W = Math.max(280, box.clientWidth), H = 240, l = 64, r = 8, t = 16, b = 24;
+  if (points.length < 2) { box.replaceChildren(el("p", "The line appears after two minutes of readings.", "muted")); $("plotnote").textContent = ""; return; }
+  const xs = points.map(p => +new Date(p[0])), ys = points.map(p => p[1]);
+  let lo = Math.min(...ys, ...lines.map(x => x[1])), hi = Math.max(...ys); const pad = Math.max((hi - lo) * 0.08, 1); lo -= pad; hi += pad;
+  const X = v => l + (v - xs[0]) / Math.max(1, xs.at(-1) - xs[0]) * (W - l - r), Y = v => t + (hi - v) / (hi - lo) * (H - t - b);
+  const g = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Equity from ${usd(ys[0])} to ${usd(ys.at(-1))}` });
+  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3, y = Y(v);
+    g.append(sv("line", { x1: l, x2: W - r, y1: y, y2: y, stroke: "var(--line)" }), sv("text", { x: l - 8, y: y + 4, "text-anchor": "end" }, Math.round(v).toLocaleString("en-US"))); }
+  const hm = v => new Date(v).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  g.append(sv("text", { x: l, y: H - 4 }, hm(xs[0])), sv("text", { x: W - r, y: H - 4, "text-anchor": "end" }, hm(xs.at(-1))));
+  for (const [name, v, color] of lines) g.append(sv("line", { x1: l, x2: W - r, y1: Y(v), y2: Y(v), class: "lim", stroke: `var(${color})`, "stroke-dasharray": "6 4" }), sv("text", { x: l + 8, y: Y(v) - 5 }, name));
+  // a gap of more than 5 minutes means nobody was watching: leave it open instead of drawing through it
+  const d = points.map((p, i) => (i && xs[i] - xs[i - 1] < 300000 ? "L" : "M") + X(xs[i]).toFixed(1) + " " + Y(ys[i]).toFixed(1)).join("");
+  g.append(sv("path", { d, fill: "none", stroke: "var(--series)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  const mark = sv("circle", { r: 4, fill: "var(--series)", stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" }), tip = el("div", "", "tip"); tip.hidden = true; g.append(mark);
+  g.addEventListener("pointermove", ev => { const x = ev.offsetX * W / g.clientWidth; let k = 0; xs.forEach((v, i) => { if (Math.abs(X(v) - x) < Math.abs(X(xs[k]) - x)) k = i; });
+    mark.setAttribute("cx", X(xs[k])); mark.setAttribute("cy", Y(ys[k])); mark.setAttribute("visibility", "visible");
+    tip.hidden = false; tip.textContent = `${hm(xs[k])}  ${usd(ys[k])}`; const px = X(xs[k]) * g.clientWidth / W; tip.style.top = Math.max(0, Y(ys[k]) - 40) + "px"; tip.style.left = Math.min(px, g.clientWidth - tip.offsetWidth) + "px"; });
+  g.addEventListener("pointerleave", () => { tip.hidden = true; mark.setAttribute("visibility", "hidden"); });
+  box.replaceChildren(g, tip); $("plotnote").textContent = "Gaps are times this monitor wasn't running.";
+}
+
+function facts(s) {
+  const st = s.status, e = st && st.engine, rows = [];
+  if (st) rows.push(["Balance", usd(st.balance)], ["Equity", usd(st.equity)], ["Server", st.server], ["Account type", st.account_trade_mode], ["Leverage", "1:" + st.leverage]);
+  if (e) {
+    const c = e.calendar, d = e.last_decision;
+    rows.push(["Recognised size", e.account.size ? usd(e.account.size) : "Not recognised"], ["Trades opened today", String(e.entries_today)], ["Losses in a row", String(e.loss_streak)],
+      ["Next US news", c.status !== "OK" ? "Unavailable" : c.next ? `${c.next}, ${when(c.next_utc)}` : "None listed"],
+      ["Last decision", d ? `${d.result === "WOULD_SEND" ? "Would have traded" : "Refused"}, ${when(d.time_utc)}` : "None yet"], ["Strategies that passed testing", String(e.qualified_strategies)]);
+  }
+  rows.push(["AI reviewers", "Not connected"], ["Email alerts", { on: "On", off: "Not set up", failing: "Failing" }[s.email]]);
+  if (st) rows.push(["Version", st.version]);
+  fill("facts", rows.flatMap(([a, b]) => [el("dt", a), el("dd", b)]));
+}
+
+function show(s) {
+  const [title, sub, level] = headline(s);
+  $("state").replaceChildren(el("span", null, level ? DOT[level] : "dot s0"), (() => { const d = el("div"); d.append(el("strong", title), el("p", sub, "muted")); return d; })());
+  $("heard").textContent = s.heard ? "Last heard from TITAN: " + new Date(s.heard).toLocaleTimeString() : "";
+  chart(s.equity_24h, limits(s)); facts(s);
+  const reasons = s.blocks.map(b => el("li", b.text));
+  if (s.status && s.status.reasons) reasons.push(el("li", "Health details: " + s.status.reasons.replaceAll(";", ", ").replace(/, $/, ""), "muted small"));
+  fill("blocks", reasons.length ? reasons : [el("li", s.status ? "Nothing is blocking it." : "Waiting for TITAN.", "muted")]);
+  fill("alerts", s.alerts.length ? s.alerts.map(a => { const tr = el("tr"), td = el("td"), tag = el("span", null, "tag"); tag.append(el("span", null, DOT[a.severity] || "dot"), LEVEL[a.severity] || "Info"); td.append(tag);
+    tr.append(td, el("td", a.text), el("td", when(a.opened_utc)), el("td", a.closed_utc ? (a.source === "ea" ? "" : when(a.closed_utc)) : "Still open")); return tr; })
+    : [(() => { const tr = el("tr"), td = el("td", "No alerts.", "muted"); td.colSpan = 4; tr.append(td); return tr; })()]);
+  if (s.pending_stop) $("stopnote").textContent = s.silent || !s.status ? "Stop requested. TITAN isn't running and will apply it when it starts." : "Stop requested. Waiting for TITAN to apply it.";
+  else if ($("stopnote").dataset.sent) { $("stopnote").textContent = "TITAN has applied the stop."; delete $("stopnote").dataset.sent; }
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/status", { headers: { "X-Titan-Key": key } }); if (!r.ok) throw new Error();
+    const s = await r.json(); if (Date.now() - new Date(s.now) > 60000) throw new Error();
+    show(s);
+  } catch { $("state").replaceChildren(el("span", null, "dot s4"), (() => { const d = el("div"); d.append(el("strong", "This page has lost its monitor"), el("p", "Numbers below may be old. Run python -m titan.dashboard again. TITAN itself is not affected.", "muted")); return d; })()); }
+}
+
+let mode = null;
+$("ask").addEventListener("click", ev => { mode = ev.target.dataset.mode; if (!mode) return;
+  $("confirmtext").textContent = mode === "KILL" ? "Turn on the emergency stop? TITAN will open nothing until you reset it in MetaTrader. This version can't close open trades, so close any yourself." : "Block new trades until you reset it in MetaTrader?";
+  $("yes").textContent = mode === "KILL" ? "Emergency stop" : "Block new trades"; $("ask").hidden = true; $("confirm").hidden = false; $("no").focus(); });
+$("no").addEventListener("click", () => { $("confirm").hidden = true; $("ask").hidden = false; });
+$("yes").addEventListener("click", async () => {
+  $("confirm").hidden = true; $("ask").hidden = false;
+  try { const r = await fetch("/api/stop", { method: "POST", headers: { "X-Titan-Key": key }, body: JSON.stringify({ mode }) });
+    if (!r.ok) throw new Error(await r.text()); $("stopnote").dataset.sent = "1"; $("stopnote").textContent = "Stop requested. Waiting for TITAN to apply it."; }
+  catch (e) { $("stopnote").textContent = "The stop was NOT sent. Stop TITAN in MetaTrader instead. " + (e.message || ""); } });
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>
