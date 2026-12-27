@@ -161,6 +161,9 @@ int main(int argc, char **argv) {
         OnDeinit(0); ok("still refused after the second gives up", OnInit() == INIT_FAILED);
         H.open.erase(first); ok("allowed after a crash", OnInit() == INIT_SUCCEEDED); }
 
+    begin("second tester run", true); OnInit(); H.gv.clear(); restart(); ok("an earlier run's file doesn't block it", !has(blocks(), "STATE_") && !has(blocks(), "ENTRY_BLOCK_MANUAL"));
+    begin("old price"); H.quote_age = 100; OnInit(); { size_t n = H.log.size(); H.quote_age = 105; step(); ok("logged once, not at every check", H.log.substr(n).find("price data stale") == std::string::npos && has(blocks(), "HEALTH_BLOCKED")); }
+
     begin("self test in the tester", true); InpTesterSelfTestBars = 4; OnInit(); for (int i = 0; i < 96; i++) { H.utc += 900; OnTick(); }
     { long sent = 0, refused = 0; for (auto &f : H.files) if (f.first.find("decisions_") != std::string::npos) for (size_t p = 0; (p = f.second.find("\"result\":\"", p)) != std::string::npos; p++) (f.second.compare(p + 10, 5, "WOULD") == 0 ? sent : refused)++;
       ok("a day of proposals: 24 decided", sent + refused == 24); ok("never more than 3 per FTMO day", sent >= 1 && sent <= 6); }

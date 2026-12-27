@@ -98,7 +98,7 @@ void TitanEvaluateHealth(const TitanAccount &acc, const TitanSymbolSpec &spec, c
         {
          long age = (long)(now_srv - tick.time);
          if(age > TITAN_MAX_TICK_AGE_SEC || age < -TITAN_MAX_TICK_AGE_SEC)
-            TitanAddReason(h, "price data stale (" + IntegerToString(age) + "s)");
+            TitanAddReason(h, "price data stale");   // no age: a changing text would log every check
          if(!(tick.bid > 0.0 && tick.ask > tick.bid))
             TitanAddReason(h, "invalid bid/ask");
         }

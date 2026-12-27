@@ -115,6 +115,7 @@ private:
    void              OpenState(const TitanAccount &acc)
      {
       m_store.Open(acc.server, acc.login);
+      m_store.ForgetTesterRun();
       string r = m_store.Load(m_state);
       m_opened = true;
       if(r == "NEW")

@@ -66,6 +66,17 @@ public:
       m_rev = 0;
      }
 
+   // Strategy Tester runs start clean: the file of an earlier run stays on disk, but the terminal
+   // variable that proves it doesn't, so it would block. Refuses to do anything outside the tester.
+   void              ForgetTesterRun(void)
+     {
+      if(MQLInfoInteger(MQL_TESTER) == 0)
+         return;
+      if(FileIsExist(m_file, FILE_COMMON))
+         FileDelete(m_file, FILE_COMMON);
+      GlobalVariableDel(m_gv);
+     }
+
    // Returns "" (loaded), "NEW" (this account was never seen) or a STATE_* problem.
    string            Load(GState &s)
      {
