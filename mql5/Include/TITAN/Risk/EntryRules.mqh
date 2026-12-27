@@ -7,8 +7,8 @@
 //| Pure functions, fixed constants, no inputs that can disable them. |
 //| Mirrors python/titan/common/entry_rules.py; shared cases in       |
 //| python/tests/fixtures/entry_rule_cases.json (Generated/           |
-//| EntryRuleCases.mqh). NOT wired to any order path yet: that is     |
-//| Package 4 (Risk Guardian, Phase 2), not approved yet.             |
+//| EntryRuleCases.mqh). Used by the dry-run engine (Risk/Engine.mqh); |
+//| no order path exists in this build.                               |
 //+------------------------------------------------------------------+
 #ifndef TITAN_ENTRY_RULES_MQH
 #define TITAN_ENTRY_RULES_MQH

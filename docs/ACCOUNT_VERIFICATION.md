@@ -132,7 +132,7 @@ specification **from the new terminal**; don't reuse the trial's identity or ass
 audit; risk limits unchanged; live trading disabled.
 
 What enforces it:
-- The profile's `verification` block lists six items, all `PENDING`. Health reports
+- The profile's `verification` block lists seven items, all `PENDING`. Health reports
   `account_verified` = false (BLOCKED) until `status` is `VERIFIED`, and the loader refuses
   `VERIFIED` while any item is pending, or without a pinned gold symbol and an expected leverage.
 - `python -m titan.codegen --profile` refuses a profile whose verification isn't `VERIFIED`, so the
@@ -158,6 +158,7 @@ Steps (all read-only; nothing is traded, nothing changes in the terminal):
 | 4 | gold_symbol_spec | the run lists "Gold-named symbols on this terminal"; then `--inspect-symbol <name>` prints the full spec and the 14-field block to pin | FTMO's symbol list / card for that symbol (contract size, digits, volume limits) |
 | 5 | margin | the same `--inspect-symbol` run prints margin for 1.00 lot buy and sell at the current quote, the leverage that implies on gold, and the margin-call / stop-out levels (calculation only, nothing is sent) | FTMO's card for the symbol (leverage or margin %) |
 | 6 | exclusivity_audit | drag Scripts → TITAN → TITAN_AccountAudit onto a chart of the new terminal, then `python -m titan.audit --config ..\config\ftmo_2step_swing_100k.json --terminal-path ... --since <account start>` | verdict EXCLUSIVE: no other positions, orders, trades or EAs |
+| 7 | ftmo_rule_set | Omar reads the daily loss limit on the order form or in the Client Area: 5% = `STANDARD`, 3% = `SWING_3PCT` | the same page; the terminal can't show it |
 
 After Omar confirms each item:
 1. The identity file is written on his PC with the five identity fields (never committed).
@@ -167,6 +168,9 @@ After Omar confirms each item:
 3. Each item is set to `VERIFIED`, then `status` to `VERIFIED`, in a reviewed commit.
 4. `python -m titan.codegen --profile ..\config\ftmo_2step_swing_100k.json` rebuilds the EA's pin;
    the EA is compiled and its unit tests run on Omar's PC; `titan.detect` must then say Health OK.
+
+The EA also needs two verified inputs: the server's time minus UTC in minutes, and the commission per
+lot and side. `titan.detect` also prints the account size it recognised from the first deposit.
 
 Trading stays disabled throughout: no order code exists, and Packages 4-5 (Risk Guardian, tester
 validation) need Omar's separate approval.

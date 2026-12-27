@@ -1,15 +1,15 @@
 //+------------------------------------------------------------------+
 //|                                                        TITAN.mq5 |
-//| PROJECT TITAN — Phase 1 foundation.                              |
-//| THIS VERSION NEVER TRADES. It detects the account, validates the |
-//| XAUUSD specification, runs health checks, logs, and publishes    |
-//| its status for the Python layer. Order code arrives in Phase 8,  |
-//| after the Risk Guardian (Phase 2).                               |
+//| PROJECT TITAN — full decision chain, dry run.                    |
+//| THIS VERSION NEVER TRADES: it contains no function that can send,|
+//| change or close an order. It recognises the account, runs the    |
+//| risk guardian and the news gate, and publishes status and alerts |
+//| for the dashboard. What it would do goes to a journal.           |
 //| Independent of NasdaqDay: shares no files, magics or globals.    |
 //+------------------------------------------------------------------+
 #property copyright "PROJECT TITAN"
-#property version   "0.100"
-#property description "TITAN Phase 1 foundation (no trading)"
+#property version   "0.200"
+#property description "TITAN dry run: full decision chain, cannot send orders"
 
 #include <TITAN/Core/Version.mqh>
 #include <TITAN/Core/Logger.mqh>
@@ -18,16 +18,29 @@
 #include <TITAN/Core/SymbolSpec.mqh>
 #include <TITAN/Core/Health.mqh>
 #include <TITAN/Generated/InstrumentPin.mqh>
+#include <TITAN/Generated/AccountProfile.mqh>
 #include <TITAN/Bridge/StatusWriter.mqh>
+#include <TITAN/Risk/Engine.mqh>
 
 //--- inputs
 input group "Account confirmation (fill in only after Omar confirms)"
 input string InpExpectedServer = "";     // Confirmed MT5 server name ("" = not confirmed)
 input long   InpExpectedLogin  = 0;      // Confirmed account login (0 = not confirmed)
+input int    InpConfirmedServerUtcOffsetMin = TITAN_OFFSET_UNCONFIRMED; // Confirmed server time minus UTC, minutes (100000 = not confirmed)
+input double InpCommissionPerLotSide = -1.0; // Verified commission per lot and side, USD (-1 = not verified)
+input group "Emergency"
+input bool   InpKill        = false;     // KILL: stop everything, stays on after restarts
+input bool   InpEntryBlock  = false;     // ENTRY BLOCK: no new entries, stays on after restarts
+input string InpManualReset = "";        // To clear a stop: write a new reason (10+ characters)
+input group "Alerts"
+input bool   InpPushAlerts  = false;     // Send alerts to the MetaTrader app on your phone
+input bool   InpEmailAlerts = false;     // Send alerts by email (set up in Tools > Options > Email)
 input group "Operation"
 input int    InpHealthIntervalSec = 5;   // Health check interval (seconds)
 input int    InpStatusTtlSec      = 30;  // TTL of status messages for Python (seconds)
 input int    InpTesterServerUtcOffsetMin = 0; // Strategy Tester only: server time minus UTC (minutes)
+input bool   InpTesterCalendarOk = false;     // Strategy Tester only: assume no news (it has no calendar)
+input int    InpTesterSelfTestBars = 0;       // Strategy Tester only: one made-up proposal every N M15 bars (0 = off)
 
 //--- state
 CTitanLogger    g_log;
@@ -37,6 +50,10 @@ TitanHealth     g_health;
 TitanPin        g_pin;                  // compiled from the profile by python -m titan.codegen
 string          g_last_reasons = "#";   // forces the first health log line
 bool            g_is_tester = false;
+CTitanEngine    g_engine;
+int             g_lock = INVALID_HANDLE; // file held open while this copy runs
+datetime        g_last_bar = 0;
+int             g_bars = 0;
 
 //+------------------------------------------------------------------+
 string SpecJson(const TitanSymbolSpec &s)
@@ -92,6 +109,8 @@ void PublishStatus(void)
       "\"equity\":" + DoubleToString(g_acc.equity, 2) + "," +
       "\"server_utc_offset_s\":" + IntegerToString(ServerUtcOffsetSec()) + "," +
       TitanJsonStr("ftmo_day_start_utc", TitanIsoUtc(TitanFtmoDayStartUtc(utc))) + "," +
+      "\"sending_built\":" + (TITAN_SENDING_BUILT ? "true" : "false") + "," +
+      "\"engine\":" + g_engine.StatusJson(g_health.ok) + "," +
       "\"symbol\":" + SpecJson(g_spec) + "}";
    if(!TitanWriteStatus(payload, InpStatusTtlSec))
       g_log.Warn("bridge", "status write failed, error " + IntegerToString(GetLastError()));
@@ -104,6 +123,7 @@ void RunHealth(void)
    TitanReadSymbolSpec(_Symbol, g_spec);
    TitanEvaluateHealth(g_acc, g_spec, g_pin, InpExpectedServer, InpExpectedLogin, g_log.FileOk(),
                        g_health);
+   g_engine.Cycle(g_acc, ServerUtcOffsetSec());
    if(g_health.reasons != g_last_reasons)       // log only on change
      {
       if(g_health.ok)
@@ -113,9 +133,50 @@ void RunHealth(void)
       g_last_reasons = g_health.reasons;
      }
    PublishStatus();
-   Comment(StringFormat("TITAN %s  |  %s  |  mode %s  |  TRADING DISABLED (Phase 1)\n%s",
+   Comment(StringFormat("TITAN %s  |  %s  |  guardian %s  |  DRY RUN, CANNOT TRADE\n%s\n%s",
                         TITAN_VERSION, g_health.ok ? "HEALTH OK" : "BLOCKED",
-                        TitanExecModeName(g_health.exec_mode), g_health.reasons));
+                        g_engine.StateName(), g_health.reasons, g_engine.Blocks(g_health.ok)));
+  }
+
+//+------------------------------------------------------------------+
+// Every terminal on this PC shares the TITAN folder, so a second copy anywhere would overwrite this
+// one's status and could swallow its stop requests. The lock is a file opened without sharing:
+// Windows refuses a second opener and frees it by itself if the terminal crashes.
+bool ClaimInstance(void)
+  {
+   if(g_is_tester)
+      return(true);
+   g_lock = FileOpen(TitanDir() + "\\state\\running.lock", FILE_WRITE | FILE_BIN | FILE_COMMON);
+   return(g_lock != INVALID_HANDLE);
+  }
+
+//+------------------------------------------------------------------+
+// Strategy Tester only: made-up proposals that exercise the chain. Not a strategy, no edge claimed.
+void SelfTest(void)
+  {
+   datetime bar = iTime(_Symbol, PERIOD_M15, 0);
+   if(bar == 0 || bar == g_last_bar)
+      return;
+   g_last_bar = bar;
+   if(++g_bars % InpTesterSelfTestBars != 0)
+      return;
+   MqlTick t;
+   if(!SymbolInfoTick(_Symbol, t))
+      return;
+   GProposal p;
+   ZeroMemory(p);
+   p.time = TimeTradeServer() - ServerUtcOffsetSec();
+   p.hash = (long)bar;
+   p.sid = 1;
+   p.side = ((g_bars / InpTesterSelfTestBars) % 2 == 0) ? 1 : -1;
+   p.entry = p.side > 0 ? t.ask : t.bid;
+   p.stop = p.entry - p.side * 5.0;
+   p.target = p.entry + p.side * 10.0;
+   p.risk_pct = G_RISK_MIN_PCT;
+   p.expires = p.time + 90;
+   p.planned_exit_by = p.time + 4 * 3600;
+   RunHealth();
+   g_engine.Decide(p, g_spec, g_health.ok);
   }
 
 //+------------------------------------------------------------------+
@@ -167,6 +228,25 @@ int OnInit(void)
       g_log.Warn("account", "server/login not confirmed. Ask Omar to confirm: " + g_acc.server +
                  " / " + IntegerToString(g_acc.login));
 
+   TitanEngineConfig cfg;
+   cfg.is_tester = g_is_tester;
+   cfg.profile_size = TITAN_PROFILE_SIZE;
+   cfg.rule_set = TITAN_PROFILE_RULE_SET;
+   cfg.confirmed_offset_min = g_is_tester ? InpTesterServerUtcOffsetMin : InpConfirmedServerUtcOffsetMin;
+   cfg.commission_per_lot_side = InpCommissionPerLotSide;
+   cfg.input_kill = InpKill;
+   cfg.input_block = InpEntryBlock;
+   cfg.reset_reason = InpManualReset;
+   cfg.push_alerts = InpPushAlerts;
+   cfg.email_alerts = InpEmailAlerts;
+   cfg.tester_calendar_ok = InpTesterCalendarOk;
+   if(!g_engine.Init(cfg, GetPointer(g_log)))
+      return(INIT_FAILED);
+   if(!ClaimInstance())
+     {
+      g_log.Error("init", "another TITAN is already running on this PC, or the TITAN folder can't be written");
+      return(INIT_FAILED);
+     }
    if(!EventSetTimer(InpHealthIntervalSec))
      {
       g_log.Error("init", "EventSetTimer failed");
@@ -180,6 +260,9 @@ int OnInit(void)
 void OnDeinit(const int reason)
   {
    EventKillTimer();
+   if(g_lock != INVALID_HANDLE)
+      FileClose(g_lock);
+   g_lock = INVALID_HANDLE;
    Comment("");
    g_log.Info("deinit", "reason=" + IntegerToString(reason));
   }
@@ -193,6 +276,9 @@ void OnTimer(void)
 //+------------------------------------------------------------------+
 void OnTick(void)
   {
-   // Phase 1: no trading logic. Health runs on the timer.
+   if(!g_engine.Equity(AccountInfoDouble(ACCOUNT_EQUITY)))
+      RunHealth();                       // new FTMO day: refresh the day-start balance now
+   if(g_is_tester && InpTesterSelfTestBars > 0)
+      SelfTest();
   }
 //+------------------------------------------------------------------+

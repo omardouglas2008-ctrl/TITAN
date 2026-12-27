@@ -22,6 +22,8 @@
     "note": "Omar 2026-12-16: TITAN gets a fresh $100,000 FTMO 2-Step Swing account after the $10k Free Trial expires. Separate from the trial profile (config/ftmo_us_free_trial_2step_swing_10k.json): no identity, symbol pin or broker spec is carried over from the trial."
   },
   "ftmo": {
+    "rule_set": "UNCONFIRMED",
+    "rule_set_note": "STANDARD = 5% daily loss, 5% Verification target. SWING_3PCT = 3% daily loss, 6% Verification target, for 2-Step Swing accounts bought from 2026-12-17 by traders from selected countries (ftmo.com/en/trading-objectives, read 2026-12-27). The order form shows which applies; Omar confirms. The 5% values below are the STANDARD ones and change with the confirmed set.",
     "initial_capital": 100000.0,
     "currency": "USD",
     "profit_target_pct": {
@@ -99,7 +101,8 @@
       "leverage": "PENDING",
       "gold_symbol_spec": "PENDING",
       "margin": "PENDING",
-      "exclusivity_audit": "PENDING"
+      "exclusivity_audit": "PENDING",
+      "ftmo_rule_set": "PENDING"
     },
     "procedure": "docs/ACCOUNT_VERIFICATION.md, section 'New $100k account'",
     "note": "Omar 2026-12-16: fresh identity verification and exclusivity audit, actual symbol, leverage, margin and all broker specs read from the new terminal. Each item becomes VERIFIED only after Omar confirms it; status VERIFIED only when every item is. Until then health is BLOCKED and the EA can't be generated from this profile."

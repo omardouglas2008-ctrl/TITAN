@@ -17,6 +17,9 @@ mt5 = ["MetaTrader5>=5.0.45; platform_system == \"Windows\""]
 [tool.setuptools.packages.find]
 include = ["titan*"]
 
+[tool.setuptools.package-data]
+"titan.dashboard" = ["page.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]

@@ -3,9 +3,12 @@
 Automated XAUUSD trading system for MetaTrader 5 (MQL5 execution + deterministic risk guardian,
 Python research / Claude review / monitoring). Target: FTMO $100k 2-Step Swing evaluation.
 
-**Status: Phase 1 (foundation) built, awaiting compile on Windows. Live trading disabled. No trading code exists. Not tested on any account. No
-profitability is claimed or implied.**
+**Status: dry run. The EA reads the account, applies every risk rule and records what it would do.
+No code that sends an order exists, no strategy has passed testing, and it has not been tested on a
+live or demo account. No profitability is claimed or implied.**
 
+- Run the EA and the dashboard: [docs/RUN_GUIDE.md](docs/RUN_GUIDE.md)
+- Security and reliability audit: [docs/AUDIT_2026-12-27.md](docs/AUDIT_2026-12-27.md)
 - Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - FTMO rules and verification status: [docs/FTMO_RULES.md](docs/FTMO_RULES.md)
 - Decisions log: [docs/DECISIONS.md](docs/DECISIONS.md)

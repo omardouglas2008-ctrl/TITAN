@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "note": "Shared account-recognition cases: Python (test_account_rules.py) and MQL5 (Generated/AccountCases.mqh). entries = balance-changing deals, oldest first.",
+  "recognise": [
+    {"label": "fresh 100k", "currency": "USD", "balance": 100000, "profile": 100000, "entries": [["BALANCE", 100000]], "size": 100000, "reasons": []},
+    {"label": "fresh 10k", "currency": "USD", "balance": 10000, "profile": 10000, "entries": [["BALANCE", 10000]], "size": 10000, "reasons": []},
+    {"label": "fresh 25k", "currency": "USD", "balance": 25000, "profile": 25000, "entries": [["BALANCE", 25000]], "size": 25000, "reasons": []},
+    {"label": "fresh 50k", "currency": "USD", "balance": 50000, "profile": 50000, "entries": [["BALANCE", 50000]], "size": 50000, "reasons": []},
+    {"label": "fresh 200k", "currency": "USD", "balance": 200000, "profile": 200000, "entries": [["BALANCE", 200000]], "size": 200000, "reasons": []},
+    {"label": "100k in drawdown is still 100k", "currency": "USD", "balance": 93000, "profile": 100000, "entries": [["BALANCE", 100000], ["TRADE", -7000]], "size": 100000, "reasons": []},
+    {"label": "100k in profit is still 100k", "currency": "USD", "balance": 109999.5, "profile": 100000, "entries": [["BALANCE", 100000], ["TRADE", -3.5], ["TRADE", 10003]], "size": 100000, "reasons": []},
+    {"label": "200k account on the 100k profile", "currency": "USD", "balance": 200000, "profile": 100000, "entries": [["BALANCE", 200000]], "size": 200000, "reasons": ["SIZE_DIFFERS_FROM_PROFILE"]},
+    {"label": "10k account on the 100k profile", "currency": "USD", "balance": 9578.04, "profile": 100000, "entries": [["BALANCE", 10000], ["TRADE", -421.96]], "size": 10000, "reasons": ["SIZE_DIFFERS_FROM_PROFILE"]},
+    {"label": "not an FTMO size", "currency": "USD", "balance": 99000, "profile": 100000, "entries": [["BALANCE", 99000]], "size": null, "reasons": ["DEPOSIT_NOT_AN_FTMO_SIZE"]},
+    {"label": "one cent off is not the size", "currency": "USD", "balance": 100000.01, "profile": 100000, "entries": [["BALANCE", 100000.01]], "size": null, "reasons": ["DEPOSIT_NOT_AN_FTMO_SIZE"]},
+    {"label": "no history", "currency": "USD", "balance": 100000, "profile": 100000, "entries": [], "size": null, "reasons": ["NO_HISTORY"]},
+    {"label": "history starts with a trade", "currency": "USD", "balance": 100050, "profile": 100000, "entries": [["TRADE", 50], ["BALANCE", 100000]], "size": null, "reasons": ["FIRST_ENTRY_NOT_DEPOSIT", "EXTRA_BALANCE_OPERATION"]},
+    {"label": "withdrawal first", "currency": "USD", "balance": -100000, "profile": 100000, "entries": [["BALANCE", -100000]], "size": null, "reasons": ["FIRST_ENTRY_NOT_DEPOSIT"]},
+    {"label": "top-up", "currency": "USD", "balance": 150000, "profile": 100000, "entries": [["BALANCE", 100000], ["BALANCE", 50000]], "size": 100000, "reasons": ["EXTRA_BALANCE_OPERATION"]},
+    {"label": "profit withdrawn", "currency": "USD", "balance": 100000, "profile": 100000, "entries": [["BALANCE", 100000], ["TRADE", 2000], ["BALANCE", -2000]], "size": 100000, "reasons": ["EXTRA_BALANCE_OPERATION"]},
+    {"label": "credit is not balance", "currency": "USD", "balance": 100000, "profile": 100000, "entries": [["BALANCE", 100000], ["CREDIT", 500]], "size": 100000, "reasons": ["UNKNOWN_ENTRY"]},
+    {"label": "missing trade in the history", "currency": "USD", "balance": 99000, "profile": 100000, "entries": [["BALANCE", 100000]], "size": 100000, "reasons": ["LEDGER_MISMATCH"]},
+    {"label": "euro account", "currency": "EUR", "balance": 100000, "profile": 100000, "entries": [["BALANCE", 100000]], "size": 100000, "reasons": ["CURRENCY_NOT_USD"]},
+    {"label": "everything wrong is listed in order", "currency": "EUR", "balance": 1, "profile": 100000, "entries": [["BALANCE", 10000], ["BALANCE", 5], ["OTHER", 7]], "size": 10000, "reasons": ["CURRENCY_NOT_USD", "EXTRA_BALANCE_OPERATION", "UNKNOWN_ENTRY", "LEDGER_MISMATCH", "SIZE_DIFFERS_FROM_PROFILE"]}
+  ],
+  "rule_sets": [
+    {"name": "STANDARD", "daily": 5, "max": 10, "restrict": 2, "stop": 3, "challenge": 10, "verification": 5},
+    {"name": "SWING_3PCT", "daily": 3, "max": 10, "restrict": 1.2, "stop": 1.8, "challenge": 10, "verification": 6},
+    {"name": "UNCONFIRMED", "daily": 3, "max": 10, "restrict": 1.2, "stop": 1.8, "challenge": 10, "verification": 6},
+    {"name": "", "daily": 3, "max": 10, "restrict": 1.2, "stop": 1.8, "challenge": 10, "verification": 6},
+    {"name": "standard", "daily": 3, "max": 10, "restrict": 1.2, "stop": 1.8, "challenge": 10, "verification": 6}
+  ]
+}

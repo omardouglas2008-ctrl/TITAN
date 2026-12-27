@@ -22,6 +22,7 @@
     "new_trial_means_new_login": "expected; a new login fails server_matches until Omar re-confirms it"
   },
   "ftmo": {
+    "rule_set": "STANDARD",
     "initial_capital": 10000.0,
     "currency": "USD",
     "profit_target_pct": {

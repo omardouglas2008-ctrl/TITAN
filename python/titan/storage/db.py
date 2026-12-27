@@ -133,6 +133,21 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX ix_evaluation_reports ON evaluation_reports(server, login, report, ts_utc);
     """,
+    # v6 — monitoring (2026-12-27): alerts seen by the monitor or copied from the EA
+    """
+    CREATE TABLE alerts (
+        id INTEGER PRIMARY KEY,
+        opened_utc TEXT NOT NULL,
+        closed_utc TEXT,                 -- NULL while the problem is still there
+        source TEXT NOT NULL CHECK (source IN ('monitor','ea')),
+        key TEXT NOT NULL,
+        severity INTEGER NOT NULL,       -- 1 info, 2 warning, 3 serious, 4 critical
+        text TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX ux_alerts_ea ON alerts(opened_utc, key, severity) WHERE source='ea';
+    CREATE UNIQUE INDEX ux_alerts_open ON alerts(key) WHERE source='monitor' AND closed_utc IS NULL;
+    CREATE INDEX ix_snapshots_account ON account_snapshots(login, server, ts_utc);
+    """,
 ]
 
 

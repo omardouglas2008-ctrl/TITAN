@@ -211,3 +211,18 @@ titan/
 3. Broker server for the FTMO account (affects contract specs, commission, server time).
 4. Historical data: MT5 broker history only, or an additional tick source for longer backtests?
 5. Content of the ChatGPT conversation, to reconcile with this design.
+
+## Implemented decision chain (2026-12-27, dry run)
+
+```
+EA (MQL5, sole authority)                             Python (can't trade)
+account -> deal history -> size, day start, streak    titan.monitor: reads state/ea_status.json,
+guardian state (saved, hash + revision)                 recomputes the loss limits, alerts
+news calendar, weekend, other trades                  titan.dashboard: local page, stop requests only
+proposal -> GPreTrade -> order plan -> journal          (requests/stop.txt)
+                         (no send step)
+```
+
+`Risk/Engine.mqh` joins the parts. Loss levels are checked on every tick; the full account refresh
+runs every 5 seconds and at the FTMO day change. Strategy Tester runs write to `TITAN_TESTER`, never
+to the live `TITAN` folder.

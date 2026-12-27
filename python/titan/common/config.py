@@ -19,7 +19,7 @@ VALID_AI_POLICIES = {"FAIL_CLOSED"}  # directive 2: no trade-without-AI mode
 # terminal and confirmed by Omar before the profile may be marked VERIFIED. Until then health
 # is BLOCKED and the EA can't be generated from the profile.
 VERIFICATION_ITEMS = ("account_identity", "server_utc_offset", "leverage", "gold_symbol_spec",
-                      "margin", "exclusivity_audit")
+                      "margin", "exclusivity_audit", "ftmo_rule_set")
 VERIFICATION_STATES = {"PENDING", "VERIFIED"}
 MAX_LEVERAGE = 1000
 
@@ -67,6 +67,8 @@ class RiskConfig:
     # None = profile has no verification block (no gate); else PENDING/VERIFIED
     verification_status: str | None = None
     verification_pending: tuple[str, ...] = ()
+    # FTMO rule set for this account (titan.common.account_rules); None = profile predates it
+    ftmo_rule_set: str | None = None
 
     @property
     def instrument_pin_sha256(self) -> str:
@@ -148,6 +150,7 @@ def parse_risk_config(raw: dict) -> RiskConfig:
             instrument_expected_spec=raw["instrument"]["expected_spec"],
             profile=str(raw.get("profile", "")),
             expected_leverage=raw["account"].get("expected_leverage"),
+            ftmo_rule_set=f.get("rule_set"),
             **_parse_verification(raw.get("verification")),
         )
     except (KeyError, TypeError, AttributeError) as exc:
@@ -182,6 +185,7 @@ def parse_risk_config(raw: dict) -> RiskConfig:
     _require(cfg.live_trading_enabled is False,
              "live_trading_enabled must stay false until Phase 11 approval (no order code exists)")
     _validate_identity(cfg)
+    _validate_rule_set(cfg, f.get("profit_target_pct"))
     payout = raw.get("payout_planning")
     _require(isinstance(payout, dict), "payout_planning section missing")
     _require(payout.get("influences_trading") is False,
@@ -196,6 +200,29 @@ def parse_risk_config(raw: dict) -> RiskConfig:
     _require(reserve.get("auto_purchase") is False,
              "challenge_reserve.auto_purchase must be false: purchases need Omar's approval")
     return cfg
+
+
+def _validate_rule_set(cfg: RiskConfig, targets: object) -> None:
+    """The profile's FTMO numbers must be exactly those of the rule set Omar confirmed."""
+    from titan.common.account_rules import RULE_SETS, UNCONFIRMED
+    name = cfg.ftmo_rule_set
+    _require(name is None or name == UNCONFIRMED or name in RULE_SETS,
+             f"ftmo.rule_set must be {UNCONFIRMED} or one of {sorted(RULE_SETS)}")
+    if name is None or name == UNCONFIRMED:
+        _require(cfg.verification_status != "VERIFIED",
+                 "a VERIFIED profile needs a confirmed ftmo.rule_set")
+        return
+    r = RULE_SETS[name]
+    _require((cfg.ftmo_daily_loss_pct, cfg.ftmo_total_loss_pct) == (r.daily_loss_pct, r.max_loss_pct),
+             f"ftmo loss limits don't match rule set {name}")
+    _require(cfg.daily_loss_restrict_pct <= r.daily_restrict_pct
+             and cfg.daily_loss_stop_pct <= r.daily_stop_pct,
+             f"internal daily limits are looser than rule set {name} allows "
+             f"(restrict {r.daily_restrict_pct:g}%, stop {r.daily_stop_pct:g}%)")
+    for key, want in (("challenge", r.challenge_target_pct),
+                      ("verification", r.verification_target_pct)):
+        got = targets.get(key) if isinstance(targets, dict) else None
+        _require(got is None or got == want, f"ftmo {key} target doesn't match rule set {name}")
 
 
 def _parse_verification(block: object) -> dict:

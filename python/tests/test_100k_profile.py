@@ -40,6 +40,7 @@ def verified_raw(**inst):
     raw["instrument"].update({"symbol": "XAUUSD", "expected_spec": STD_PIN, **inst})
     raw["verification"]["items"] = {k: "VERIFIED" for k in VERIFICATION_ITEMS}
     raw["verification"]["status"] = "VERIFIED"
+    raw["ftmo"]["rule_set"] = "STANDARD"
     return raw
 
 
@@ -109,7 +110,8 @@ def test_verification_starts_pending_for_every_item():
     assert cfg.verification_status == "PENDING"
     assert cfg.verification_pending == VERIFICATION_ITEMS
     assert set(RAW["verification"]["items"]) == {"account_identity", "server_utc_offset", "leverage",
-                                                 "gold_symbol_spec", "margin", "exclusivity_audit"}
+                                                 "gold_symbol_spec", "margin", "exclusivity_audit",
+                                                 "ftmo_rule_set"}
 
 
 def test_trial_identity_file_is_refused_for_the_100k_profile():

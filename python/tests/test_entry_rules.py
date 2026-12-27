@@ -97,14 +97,17 @@ def test_rules_ignore_targets_days_and_ai():
         assert word not in src.split('"""', 2)[2], word    # code after the module docstring
 
 
-def test_not_wired_to_any_order_path_yet():
-    """Package 4 (unapproved) wires them in; today only tests and the unit-test script use them."""
+def test_not_wired_to_any_order_path():
+    """The dry-run engine uses the rules to report blocks; nothing that uses them can send an
+    order (test_repo_hygiene.py proves no send call exists; the flag below says so in the build)."""
     users = [p for p in (ROOT / "python" / "titan").rglob("*.py")
              if "entry_rules" in p.read_text(encoding="utf-8") and p.name != "entry_rules.py"]
     assert [p.name for p in users] == []
     mql_users = [p.name for p in (ROOT / "mql5").rglob("*.mq*")
                  if "EntryRules.mqh" in p.read_text(encoding="utf-8")]
-    assert mql_users == ["TITAN_UnitTests.mq5"]
+    assert sorted(mql_users) == ["Engine.mqh", "TITAN_UnitTests.mq5"]
+    plan = (ROOT / "mql5/Include/TITAN/Execution/OrderPlan.mqh").read_text(encoding="utf-8")
+    assert "#define TITAN_SENDING_BUILT false" in plan
 
 
 def test_generated_entry_rule_cases_are_up_to_date():

@@ -13,6 +13,10 @@ Writes
       unit-test script checks the EA against the same expectations the Python tests use.
   mql5/Include/TITAN/Generated/EntryRuleCases.mqh
       The shared cases of the two entry rules (python/tests/fixtures/entry_rule_cases.json).
+  mql5/Include/TITAN/Generated/AccountProfile.mqh
+      The profile's account size, FTMO rule set and TITAN's daily levels for it.
+  mql5/Include/TITAN/Generated/AccountCases.mqh
+      The shared account-recognition cases (python/tests/fixtures/account_cases.json).
 
 Approved 2026-12-16 (Package 1): "The MQL5 validation must use the same verified specification
 and reject any mismatch."
@@ -26,6 +30,7 @@ import sys
 from dataclasses import fields
 from pathlib import Path
 
+from titan.common.account_rules import ACCOUNT_SIZES, RULE_SETS
 from titan.common.models import PINNED_SPEC_KEYS, SymbolSpec, instrument_pin_sha256
 
 REPO = Path(__file__).resolve().parents[2]
@@ -36,6 +41,9 @@ PIN_FILE = GENERATED_DIR / "InstrumentPin.mqh"
 CASES_FILE = GENERATED_DIR / "SpecParityCases.mqh"
 ENTRY_RULE_FIXTURE = REPO / "python" / "tests" / "fixtures" / "entry_rule_cases.json"
 ENTRY_RULE_FILE = GENERATED_DIR / "EntryRuleCases.mqh"
+ACCOUNT_FIXTURE = REPO / "python" / "tests" / "fixtures" / "account_cases.json"
+ACCOUNT_FILE = GENERATED_DIR / "AccountCases.mqh"
+PROFILE_FILE = GENERATED_DIR / "AccountProfile.mqh"
 
 # SymbolSpec fields a parity case must give (usd_base_explicit is derived from the pin).
 SPEC_FIELDS = tuple(f.name for f in fields(SymbolSpec) if f.name != "usd_base_explicit")
@@ -363,11 +371,85 @@ def render_entry_rule_cases(path: Path = ENTRY_RULE_FIXTURE) -> str:
             "#endif\n")
 
 
+# ---------- account profile and recognition cases ----------
+
+def render_account_profile(profile_path: Path = DEFAULT_PROFILE) -> str:
+    profile_pin(profile_path)                      # refuses an unverified account profile
+    raw = json.loads(Path(profile_path).read_text(encoding="utf-8"))
+    f = raw["ftmo"]
+    size, name = float(f["initial_capital"]), f.get("rule_set")
+    if size not in ACCOUNT_SIZES:
+        raise CodegenError(f"{Path(profile_path).name}: {size:g} is not an FTMO account size")
+    if name not in RULE_SETS:
+        raise CodegenError(f"{Path(profile_path).name}: ftmo.rule_set {name!r} is not confirmed")
+    r = RULE_SETS[name]
+    if (f["max_daily_loss_pct_of_initial"], f["max_loss_pct_of_initial"]) != (r.daily_loss_pct,
+                                                                             r.max_loss_pct):
+        raise CodegenError(f"{Path(profile_path).name}: loss limits don't match rule set {name}")
+    return (_HEADER.format(src=_rel(Path(profile_path))) +
+            "#ifndef TITAN_GENERATED_ACCOUNT_PROFILE_MQH\n"
+            "#define TITAN_GENERATED_ACCOUNT_PROFILE_MQH\n\n"
+            f"#define TITAN_PROFILE_SIZE     {mql_double(size)}\n"
+            f"#define TITAN_PROFILE_RULE_SET {mql_str(name)}\n\n"
+            "#endif\n")
+
+
+def load_account_cases(path: Path = ACCOUNT_FIXTURE) -> dict:
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    if raw.get("schema") != 1:
+        raise CodegenError("account fixture schema must be 1")
+    return raw
+
+
+def render_account_cases(path: Path = ACCOUNT_FIXTURE) -> str:
+    raw = load_account_cases(path)
+    rec, sets = raw["recognise"], raw["rule_sets"]
+    rb = []
+    for i, c in enumerate(rec):
+        lines = [f"      case {i}:",
+                 f"         label = {mql_str(c['label'])};",
+                 f"         currency = {mql_str(c['currency'])};",
+                 f"         balance = {mql_double(c['balance'])};",
+                 f"         profile = {mql_double(c['profile'])};",
+                 f"         size = {mql_double(c['size'] or 0)};",
+                 f"         reasons = {mql_str(''.join(r + ';' for r in c['reasons']))};",
+                 f"         ArrayResize(kinds, {len(c['entries'])});",
+                 f"         ArrayResize(amounts, {len(c['entries'])});"]
+        lines += [f"         kinds[{k}] = {mql_str(kind)}; amounts[{k}] = {mql_double(a)};"
+                  for k, (kind, a) in enumerate(c["entries"])]
+        rb.append("\n".join(lines + ["         return(true);"]))
+    sb = []
+    for i, c in enumerate(sets):
+        vals = "; ".join(f"v[{k}] = {mql_double(c[key])}" for k, key in enumerate(
+            ("daily", "max", "restrict", "stop", "challenge", "verification")))
+        sb.append(f"      case {i}:\n         name = {mql_str(c['name'])};\n         {vals};\n"
+                  "         return(true);")
+    return (_HEADER.format(src=_rel(Path(path))) +
+            "#ifndef TITAN_GENERATED_ACCOUNT_CASES_MQH\n"
+            "#define TITAN_GENERATED_ACCOUNT_CASES_MQH\n\n"
+            f"int TitanAccountCaseCount(void) {{ return({len(rec)}); }}\n\n"
+            "// Recognition case i: TitanRecognise must return `reasons` and set the size (0 = unknown).\n"
+            "bool TitanAccountCase(const int i, string &label, string &currency, double &balance,\n"
+            "                      double &profile, string &kinds[], double &amounts[], double &size,\n"
+            "                      string &reasons)\n"
+            "  {\n"
+            "   label = \"\";\n   currency = \"\";\n   balance = 0;\n   profile = 0;\n   size = 0;\n"
+            "   reasons = \"\";\n   ArrayResize(kinds, 0);\n   ArrayResize(amounts, 0);\n"
+            "   switch(i)\n     {\n" + "\n".join(rb) + "\n     }\n   return(false);\n  }\n\n"
+            f"int TitanRuleSetCaseCount(void) {{ return({len(sets)}); }}\n\n"
+            "// v = daily, max, restrict, stop, challenge target, verification target (all %).\n"
+            "bool TitanRuleSetCase(const int i, string &name, double &v[])\n"
+            "  {\n   name = \"\";\n   ArrayResize(v, 6);\n"
+            "   switch(i)\n     {\n" + "\n".join(sb) + "\n     }\n   return(false);\n  }\n\n"
+            "#endif\n")
+
+
 # ---------- CLI ----------
 
 def outputs(profile_path: Path = DEFAULT_PROFILE) -> dict[Path, str]:
     return {PIN_FILE: render_pin(profile_path), CASES_FILE: render_cases(profile_path=profile_path),
-            ENTRY_RULE_FILE: render_entry_rule_cases()}
+            ENTRY_RULE_FILE: render_entry_rule_cases(),
+            PROFILE_FILE: render_account_profile(profile_path), ACCOUNT_FILE: render_account_cases()}
 
 
 def stale_files(profile_path: Path = DEFAULT_PROFILE) -> list[Path]:

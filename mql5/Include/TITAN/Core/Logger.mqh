@@ -29,7 +29,7 @@ private:
      {
       MqlDateTime t;
       TimeToStruct(TimeGMT(), t);
-      return(StringFormat("%s\\logs\\titan_%04d%02d%02d.log", TITAN_COMMON_DIR, t.year, t.mon, t.day));
+      return(StringFormat("%s\\logs\\titan_%04d%02d%02d.log", TitanDir(), t.year, t.mon, t.day));
      }
 
 public:
