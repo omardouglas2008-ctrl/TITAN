@@ -14,9 +14,11 @@
 
 The simulated terminal checks the EA's logic. It can't show how MetaEditor or a real terminal behaves.
 
-The MetaTrader runs used commit 10bf297. Two findings from them were fixed afterwards and checked
-only on the simulated terminal, not recompiled in MetaTrader: old-price messages were logged at every
-check, and a second Strategy Tester run would have blocked itself on the first run's saved state.
+The first MetaTrader runs used commit 10bf297. They showed two problems: old-price messages were logged
+at every check, and a second Strategy Tester run blocked itself on the first run's saved state. Both
+fixes (commit 769332b) were rechecked in MetaTrader the same day: 0 errors, 65 unit tests passed, and
+two tester runs in a row gave the same 44 decisions. The tester clean-up deletes saved state, so it
+refuses to run outside the tester; the live-restart scenarios on the simulated terminal cover that.
 
 Not tested in MetaTrader: a live chart, an FTMO account, the real news calendar, and loss stops, KILL
 and restart recovery inside the running EA. Those ran on the simulated terminal only. Strategy
